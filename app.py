@@ -108,6 +108,7 @@ elif page == "📘 Workbook & Help":
     links=[("NCBI BLAST","https://blast.ncbi.nlm.nih.gov/Blast.cgi"),("UniProt","https://www.uniprot.org/"),("Clustal Omega","https://www.ebi.ac.uk/Tools/msa/clustalo/"),("MUSCLE","https://www.ebi.ac.uk/Tools/msa/muscle/"),("Jalview","https://www.jalview.org/"),("InterPro","https://www.ebi.ac.uk/interpro/"),("MEGA","https://www.megasoftware.net/"),("FigTree","https://github.com/rambaut/figtree"),("iTOL","https://itol.embl.de/"),("AlphaFold Server","https://alphafoldserver.com/"),("PyMOL","https://pymol.org/")]
     for name,url in links: st.markdown(f"- [{name}]({url})")
 
+elif page.startswith("🧪 "):
     exp=next(e for e in EXPERIMENTS if page.startswith(f"🧪 {e['number']:02d}"))
 
 
