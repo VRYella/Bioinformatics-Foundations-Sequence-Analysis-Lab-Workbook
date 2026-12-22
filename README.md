@@ -140,3 +140,22 @@ The sidebar includes a dedicated **Game Zone** with six interactive, beginner-fr
 - **Linux Escape Room:** practise safe virtual-terminal commands on the included teaching FASTA file.
 
 Challenges provide hints and immediate explanations. XP and badges are held in the active Streamlit session only; this release does not implement permanent accounts, cross-device progress or a leaderboard. The game activities are teaching exercises and should not be interpreted as substitutes for full biological analyses.
+
+
+## Creative Learning Studio and Learn Hub
+
+The platform now includes two additional learning spaces:
+
+### Learn Hub
+- Beginner-friendly introductions to DNA, complementary base pairing, the central dogma, sequence analysis and bioinformatics.
+- Cartoon-style illustrated course landing artwork and friendly learning prompts.
+
+### Creative Studio
+- **Build-a-DNA:** enter DNA and inspect the complementary strand, base composition and GC content.
+- **Central Dogma Simulator:** convert a coding-strand DNA sequence to mRNA and translate a selected reading frame with the standard genetic code.
+- **Mutation Lab:** introduce a single-nucleotide substitution and inspect the sequence change.
+- **Sequence Puzzle Builder:** reconstruct a short sequence from fragments.
+- **Design-a-Gene:** check simple hypothetical ORF constraints (start codon, triplet length, terminal stop and internal in-frame stops).
+- **Mini Investigation:** compare GC content in two user-entered sequences and record an observation and interpretation.
+
+The interface uses CSS motion effects, colorful base cards, playful messages and a generated cartoon-style dashboard illustration. The simulations are simplified teaching models; they do not predict gene expression, protein folding or biological function.

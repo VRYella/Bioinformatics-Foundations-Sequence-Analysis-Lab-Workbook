@@ -66,6 +66,22 @@ pre,code,[data-testid="stCode"]{font-family:'IBM Plex Mono',monospace!important}
 .quiz-number{font-size:.72rem;letter-spacing:.12em;font-weight:800;color:#7c3aed;margin-bottom:.4rem}
 .quiz-card b{font-size:1.03rem;color:#172554;line-height:1.55}
 .joke-card{background:linear-gradient(100deg,#fff7ed,#fef3c7);border:1px solid #fcd34d;border-radius:15px;padding:.9rem 1rem;color:#78350f;margin-top:1rem}
+
+/* Creative Studio: friendly, animated learning environment */
+@keyframes floaty {0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-7px) rotate(1deg)}}
+@keyframes bobble {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes shimmer {0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes wiggle {0%,100%{transform:rotate(0)}25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+.cartoon-banner{background:linear-gradient(115deg,#e0f2fe,#f5d0fe,#fef3c7,#dcfce7);background-size:220% 220%;animation:shimmer 14s ease infinite;border:2px solid #c4b5fd;border-radius:24px;padding:1.2rem 1.4rem;margin:.6rem 0 1rem;box-shadow:0 10px 25px #7c3aed18}
+.cartoon-banner h2{color:#3b0764;margin:.2rem 0}
+.cartoon-banner p{color:#334155;margin:.2rem 0}
+.learning-card{background:linear-gradient(145deg,#fff,#f5f3ff);border:1px solid #ddd6fe;border-radius:18px;padding:1rem;height:100%;box-shadow:0 6px 18px #4338ca0d}
+.learning-emoji{font-size:2.2rem;display:inline-block;animation:floaty 3s ease-in-out infinite}
+.speech-bubble{display:inline-block;background:#fff;border:2px solid #c4b5fd;border-radius:18px;padding:.65rem .9rem;color:#312e81;font-weight:700;box-shadow:3px 4px 0 #ddd6fe}
+.base-chip{display:inline-block;border-radius:12px;padding:.55rem .8rem;margin:.2rem;font-weight:900;font-size:1.05rem;min-width:42px;text-align:center;box-shadow:0 3px 0 #00000018}
+.base-A{background:#fef08a;color:#713f12}.base-T{background:#fbcfe8;color:#831843}.base-G{background:#bbf7d0;color:#14532d}.base-C{background:#bae6fd;color:#0c4a6e}.base-U{background:#ddd6fe;color:#4c1d95}
+.fun-callout{border-radius:16px;background:linear-gradient(110deg,#fdf2f8,#eff6ff);border:1px solid #c4b5fd;padding:.85rem 1rem;margin:.6rem 0}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -1029,10 +1045,182 @@ def render_game_zone():
         st.rerun()
 
 
+
+# ---------------- Creative Learning Studio ----------------
+def _base_row(sequence):
+    colors = {"A":"base-A", "T":"base-T", "G":"base-G", "C":"base-C", "U":"base-U"}
+    return " ".join(f'<span class="base-chip {colors.get(b, "")}">{b}</span>' for b in sequence)
+
+
+def render_learn_hub():
+    st.markdown("""
+    <div class="cartoon-banner">
+      <div class="eyebrow" style="color:#6d28d9">WELCOME TO THE LEARN HUB · ZERO EXPERIENCE NEEDED</div>
+      <h2>📚 Tiny lessons. Big discoveries. 🧠</h2>
+      <p>Meet the molecules, understand the vocabulary, then try a mini activity. No scary jargon without an explanation!</p>
+    </div>
+    """, unsafe_allow_html=True)
+    art = ROOT / "assets" / "bioinformatics_cartoon_dashboard.png"
+    if art.exists():
+        st.image(str(art), caption="Your learning universe — learn, create, experiment, play and discover!", use_container_width=True)
+    lessons = st.tabs(["🧬 DNA basics", "🧾 DNA → RNA → Protein", "🧩 Sequence analysis", "🧪 What is bioinformatics?"])
+    with lessons[0]:
+        st.markdown("### DNA is a four-letter instruction book 📖")
+        st.write("DNA is a molecule that stores biological information. Its sequence is written using four bases: adenine (A), thymine (T), guanine (G) and cytosine (C).")
+        st.markdown(_base_row("ATGCATGC"), unsafe_allow_html=True)
+        st.markdown('<div class="speech-bubble">DNA buddy says: “A pairs with T, and G pairs with C. We stick together!” 🤝</div>', unsafe_allow_html=True)
+        st.markdown("**Remember:** A–T and G–C are complementary base pairs in ordinary double-stranded DNA.")
+    with lessons[1]:
+        st.markdown("### The central dogma: information has a journey 🚦")
+        a,b,c = st.columns(3)
+        a.markdown('<div class="learning-card"><div class="learning-emoji">🧬</div><h3>DNA</h3><p>Stores genetic information.</p></div>', unsafe_allow_html=True)
+        b.markdown('<div class="learning-card"><div class="learning-emoji">📝</div><h3>RNA</h3><p>RNA is produced by transcription.</p></div>', unsafe_allow_html=True)
+        c.markdown('<div class="learning-card"><div class="learning-emoji">🧱</div><h3>Protein</h3><p>Ribosomes translate mRNA codons.</p></div>', unsafe_allow_html=True)
+        st.info("DNA → transcription → RNA → translation → protein. This is a simplified introduction; biological information flow has additional layers and exceptions.")
+    with lessons[2]:
+        st.markdown("### What does a sequence analyst do? 🔎")
+        st.write("A sequence analyst compares DNA, RNA or protein sequences to identify similarities, motifs, coding regions and possible biological relationships.")
+        st.markdown("- **FASTA:** a common text format for biological sequences.\n- **Alignment:** arranging sequences to compare corresponding positions.\n- **Motif:** a recurring sequence pattern of potential biological importance.\n- **GC content:** the percentage of bases that are G or C in a DNA sequence.")
+    with lessons[3]:
+        st.markdown("### Bioinformatics = biology + data + computing 💻")
+        st.write("Bioinformatics develops and applies computational methods to store, retrieve, analyse and interpret biological data.")
+        st.markdown('<div class="fun-callout">😎 Think of it this way: biology gives us the questions, data gives us evidence, and computing helps us investigate patterns.</div>', unsafe_allow_html=True)
+
+
+def render_creative_studio():
+    st.markdown("""
+    <div class="cartoon-banner">
+      <div class="eyebrow" style="color:#6d28d9">CREATIVE STUDIO · BUILD IT · CHANGE IT · SEE WHAT HAPPENS</div>
+      <h2>🎨 Welcome to the molecular playground!</h2>
+      <p>Drag your curiosity in. Build molecules, play with mutations and create your own mini bioinformatics investigation. Lab coats optional; curiosity compulsory! 😄</p>
+    </div>
+    """, unsafe_allow_html=True)
+    art = ROOT / "assets" / "bioinformatics_cartoon_dashboard.png"
+    if art.exists():
+        st.image(str(art), use_container_width=True)
+    st.markdown('<div class="speech-bubble">🧑‍🔬 Professor Noodle says: “Make a prediction first. Then let the data surprise you!”</div>', unsafe_allow_html=True)
+    studio = st.tabs(["🧬 Build-a-DNA", "🔄 Central Dogma", "⚡ Mutation Lab", "🧩 Sequence Puzzle", "🧪 Design-a-Gene", "📊 Mini Investigation"])
+
+    with studio[0]:
+        st.markdown("### Build-a-DNA Studio")
+        st.write("Choose a sequence and inspect its complementary strand. Watch how each base pairs with its partner.")
+        dna = st.text_input("Enter a short DNA sequence (A, T, G, C only)", value="ATGCCGTA", key="studio_dna").upper().replace(" ", "")
+        if dna and re.fullmatch(r"[ATGC]+", dna):
+            comp = dna.translate(str.maketrans("ATGC", "TACG"))
+            st.markdown("**Your DNA strand**", unsafe_allow_html=True)
+            st.markdown(_base_row(dna), unsafe_allow_html=True)
+            st.markdown("**Complementary strand**", unsafe_allow_html=True)
+            st.markdown(_base_row(comp), unsafe_allow_html=True)
+            st.markdown('<div class="fun-callout">🧲 Base-pair rule: A ↔ T and G ↔ C. The two strands are complementary and run antiparallel in a DNA duplex.</div>', unsafe_allow_html=True)
+            x,y,z = st.columns(3)
+            x.metric("Length", f"{len(dna)} nt")
+            y.metric("GC content", f"{100*(dna.count('G')+dna.count('C'))/len(dna):.1f}%")
+            z.metric("A–T pairs", dna.count("A")+dna.count("T"))
+            st.caption("This is a sequence-level base-pairing model, not an atomistic 3D molecular simulation.")
+        elif dna:
+            st.error("DNA sequence contains an invalid character. Please use A, T, G and C only.")
+
+    with studio[1]:
+        st.markdown("### Central Dogma Simulator")
+        st.write("Enter a coding-strand DNA sequence. The simulator converts T to U and translates complete codons in the selected reading frame.")
+        dna_input = st.text_input("Coding-strand DNA", value="ATGGCTTTTGAATAG", key="central_dna").upper().replace(" ", "")
+        frame = st.selectbox("Reading frame", [0,1,2], format_func=lambda x: f"Frame {x+1}", key="central_frame")
+        codon_table = {
+            "TTT":"F","TTC":"F","TTA":"L","TTG":"L","TCT":"S","TCC":"S","TCA":"S","TCG":"S","TAT":"Y","TAC":"Y","TAA":"*","TAG":"*","TGT":"C","TGC":"C","TGA":"*","TGG":"W",
+            "CTT":"L","CTC":"L","CTA":"L","CTG":"L","CCT":"P","CCC":"P","CCA":"P","CCG":"P","CAT":"H","CAC":"H","CAA":"Q","CAG":"Q","CGT":"R","CGC":"R","CGA":"R","CGG":"R",
+            "ATT":"I","ATC":"I","ATA":"I","ATG":"M","ACT":"T","ACC":"T","ACA":"T","ACG":"T","AAT":"N","AAC":"N","AAA":"K","AAG":"K","AGT":"S","AGC":"S","AGA":"R","AGG":"R",
+            "GTT":"V","GTC":"V","GTA":"V","GTG":"V","GCT":"A","GCC":"A","GCA":"A","GCG":"A","GAT":"D","GAC":"D","GAA":"E","GAG":"E","GGT":"G","GGC":"G","GGA":"G","GGG":"G"}
+        if dna_input and re.fullmatch(r"[ATGC]+", dna_input):
+            coding = dna_input[frame:]
+            codons = [coding[i:i+3] for i in range(0, len(coding)-2, 3)]
+            mrna = coding.replace("T","U")
+            protein = "".join(codon_table.get(c, "?") for c in codons)
+            st.markdown("**mRNA**")
+            st.code(" ".join(mrna[i:i+3] for i in range(0,len(mrna)-2,3)), language="text")
+            st.markdown("**Translated amino-acid sequence (one-letter code)**")
+            st.markdown(f'<div class="speech-bubble" style="font-size:1.15rem;letter-spacing:.12em">{protein or "No complete codon"}</div>', unsafe_allow_html=True)
+            st.caption("M = methionine; * = stop codon. Translation here is a simple standard-code exercise; it does not predict biological expression.")
+            with st.expander("Show codon-by-codon decoding"):
+                for c in codons:
+                    st.write(f"{c} → {codon_table.get(c, '?')}")
+        elif dna_input:
+            st.error("Please enter a DNA sequence using A, T, G and C only.")
+
+    with studio[2]:
+        st.markdown("### Mutation Lab ⚡")
+        st.write("Change one nucleotide and compare the original and mutated sequence. What type of mutation did you create?")
+        original = st.text_input("Original DNA", value="ATGGCTTAA", key="mutation_original").upper().replace(" ","")
+        if original and re.fullmatch(r"[ATGC]+", original):
+            pos = st.number_input("Position to edit (1-based)", min_value=1, max_value=len(original), value=min(4,len(original)), step=1, key="mutation_pos")
+            replacement = st.selectbox("New base", ["A","T","G","C"], key="mutation_newbase")
+            changed = original[:pos-1] + replacement + original[pos:]
+            st.markdown("**Original**", unsafe_allow_html=True); st.markdown(_base_row(original), unsafe_allow_html=True)
+            st.markdown("**After your edit**", unsafe_allow_html=True); st.markdown(_base_row(changed), unsafe_allow_html=True)
+            if changed == original:
+                st.info("No change yet — choose a different base to create a substitution.")
+            else:
+                st.success(f"Substitution at position {pos}: {original[pos-1]} → {replacement}.")
+                st.write("This is a single-nucleotide substitution. Its effect on a protein depends on the reading frame and codon context.")
+        elif original:
+            st.error("Use A, T, G and C only.")
+
+    with studio[3]:
+        st.markdown("### Sequence Puzzle Builder 🧩")
+        target = "ATGCCGTAA"
+        st.write("Reconstruct the target sequence by selecting the correct fragments in order.")
+        fragments = ["TAA", "ATG", "CCG"]
+        order = st.multiselect("Arrange the fragments in sequence order", fragments, default=[], key="puzzle_fragments")
+        if st.button("Check my sequence", key="puzzle_check", type="primary"):
+            built = "".join(order)
+            if built == target:
+                st.balloons()
+                st.success("Puzzle solved! ATGCCGTAA — sequence detective level unlocked! 🏆")
+            else:
+                st.error("Not there yet. Think about the start codon and the order of the remaining fragments.")
+        st.caption("This puzzle uses three non-overlapping fragments; it is a learning activity, not a sequence assembly algorithm.")
+
+    with studio[4]:
+        st.markdown("### Design-a-Gene Challenge 🧬")
+        st.write("Create a short hypothetical coding sequence that starts with ATG and ends with a stop codon. This exercise checks sequence format and simple design constraints; it does not guarantee expression.")
+        gene = st.text_input("Your designed coding sequence", value="ATGGCTGCTTAA", key="design_gene").upper().replace(" ","")
+        if gene and re.fullmatch(r"[ATGC]+", gene):
+            checks = [
+                ("Starts with ATG", gene.startswith("ATG")),
+                ("Length is divisible by 3", len(gene)%3 == 0),
+                ("Ends with a stop codon", len(gene)>=3 and gene[-3:] in {"TAA","TAG","TGA"}),
+                ("Contains no internal in-frame stop codon", all(gene[i:i+3] not in {"TAA","TAG","TGA"} for i in range(3,max(3,len(gene)-3),3)))
+            ]
+            for label, ok in checks:
+                st.write(("✅" if ok else "🔎") + " " + label)
+            st.progress(sum(ok for _,ok in checks)/len(checks))
+            if all(ok for _,ok in checks):
+                st.success("All four design checks passed! Your hypothetical ORF meets these simple constraints. 🎉")
+            else:
+                st.info("Adjust the sequence and check again. A valid open reading frame is only one part of gene design.")
+        elif gene:
+            st.error("Only A, T, G and C are allowed.")
+
+    with studio[5]:
+        st.markdown("### Mini Investigation: does GC content change? 📊")
+        st.write("Compare two DNA sequences and make an observation. The goal is to describe the data, not guess a biological cause.")
+        s1 = st.text_input("Sequence A", "ATATGCGC", key="invest_s1").upper().replace(" ","")
+        s2 = st.text_input("Sequence B", "GGGCCCAA", key="invest_s2").upper().replace(" ","")
+        if s1 and s2 and re.fullmatch(r"[ATGC]+",s1) and re.fullmatch(r"[ATGC]+",s2):
+            gc1=100*(s1.count("G")+s1.count("C"))/len(s1)
+            gc2=100*(s2.count("G")+s2.count("C"))/len(s2)
+            d1,d2=st.columns(2)
+            d1.metric("Sequence A · GC%",f"{gc1:.1f}%")
+            d2.metric("Sequence B · GC%",f"{gc2:.1f}%")
+            st.bar_chart({"GC content (%)":[gc1,gc2]}, use_container_width=True)
+            st.text_area("Write one observation and one cautious interpretation", key="invest_observation", placeholder="Observation: ...\nInterpretation: ...")
+        else:
+            st.warning("Enter valid DNA sequences using A, T, G and C.")
+
+
 with st.sidebar:
     st.markdown("## 🧬 Virtual Bioinformatics Lab")
     st.caption("25BT2210 · 2026–27 · KLEF")
-    page = st.radio("LAB NAVIGATION",["🏠 Lab Home","🕹️ Game Zone"]+[f"🧪 {e['number']:02d} · {e['title']}" for e in EXPERIMENTS]+["📘 Workbook & Help"],label_visibility="collapsed",key="nav_page")
+    page = st.radio("LAB NAVIGATION",["🏠 Lab Home","📚 Learn Hub","🎨 Creative Studio","🕹️ Game Zone"]+[f"🧪 {e['number']:02d} · {e['title']}" for e in EXPERIMENTS]+["📘 Workbook & Help"],label_visibility="collapsed",key="nav_page")
     st.markdown("---")
     st.markdown("**Learning pathway**")
     st.caption("Understand → Practise → Code → Interpret → Record")
@@ -1044,6 +1232,11 @@ if page == "🏠 Lab Home":
     c=st.columns(4)
     for col,num,label in zip(c,["13","04","05","01"],["Workbook experiments","Core sequence-analysis blocks","Phylogeny & structure sessions","Integrated course workspace"]):
         col.markdown(f'<div class="stat"><strong>{num}</strong><span>{label}</span></div>',unsafe_allow_html=True)
+    st.markdown("### Your learning playground")
+    home_cols = st.columns(3)
+    home_cols[0].markdown('<div class="learning-card"><div class="learning-emoji">📚</div><h3>Learn Hub</h3><p>Short concept lessons and friendly explanations.</p></div>', unsafe_allow_html=True)
+    home_cols[1].markdown('<div class="learning-card"><div class="learning-emoji">🎨</div><h3>Creative Studio</h3><p>Build DNA, simulate mutations and create sequences.</p></div>', unsafe_allow_html=True)
+    home_cols[2].markdown('<div class="learning-card"><div class="learning-emoji">🕹️</div><h3>Game Zone</h3><p>Play missions, solve puzzles and earn rewards.</p></div>', unsafe_allow_html=True)
     st.markdown("### Choose your experiment")
     st.write("Every session follows the laboratory workbook structure: aim, learning outcomes, theory, procedure, coding/practical activity, results, analysis, conclusion and viva preparation.")
     cols=st.columns(3)
@@ -1053,6 +1246,10 @@ if page == "🏠 Lab Home":
     st.markdown("### How to use the virtual lab")
     st.markdown("""<div class="panel"><b>1 · Prepare</b> Read the aim, outcomes, theory and pre-lab prompts.<br><br><b>2 · Perform</b> Follow the numbered procedure and use the supplied data or your own sequences.<br><br><b>3 · Code</b> Edit the starter program, run it and inspect the output. Try parameter changes and document what changes.<br><br><b>4 · Interpret</b> Complete the analysis, inference and conclusion sections. Use the viva questions to check understanding.<br><br><b>5 · Submit</b> Download a Markdown lab record containing your entries and code.</div>""",unsafe_allow_html=True)
     st.info("The workbook PDF is included in the repository under assets/ and is available from the Workbook & Help page.")
+elif page == "📚 Learn Hub":
+    render_learn_hub()
+elif page == "🎨 Creative Studio":
+    render_creative_studio()
 elif page == "🕹️ Game Zone":
     render_game_zone()
 
