@@ -8,6 +8,8 @@ A colorful Streamlit virtual laboratory for **BIOINFORMATICS FOUNDATIONS & SEQUE
 - Editable Python workspace with starter code, execution output and guided coding challenges.
 - Digital lab record for student details, results, analysis, inference and conclusion.
 - Markdown download of each completed experiment record.
+- Ten six-option MCQs per experiment, automatic scoring, answer review, retry and encouraging feedback.
+- Beginner-friendly line-by-line code walkthroughs, result visualisations, historical milestone popovers and random science jokes.
 - Direct links to external resources including NCBI BLAST, UniProt, Clustal Omega, MUSCLE, Jalview, InterPro/Pfam, MEGA, FigTree, iTOL, AlphaFold Server and PyMOL.
 - Original workbook PDF retained in `assets/`.
 - Example FASTA datasets in `examples/`.
@@ -71,3 +73,42 @@ Institution: **Koneru Lakshmaiah Education Foundation**
 Academic year: **2026–27**
 
 The source workbook PDF is bundled in `assets/25BT2210_Lab_Workbook_Final.pdf`.
+
+
+## Scientific results interpretation engine
+
+The Results & Notebook tab includes an experiment-specific interpretation panel for all 13 practicals. Students can use the latest Python output or paste actual output from external services and desktop tools (including NCBI BLAST, Clustal Omega, HMMER/Pfam, MEGA, AlphaFold and PyMOL). The engine separates detected observations, scientific meaning, interpretation caveats and recommended next checks. It does not invent missing scores, hits, tree topologies or structural confidence values. For external workflows, students must paste the actual result text and retain database/software versions and analysis parameters.
+
+
+## Interactive alignment comparison (Experiments 02–05)
+
+The **Compare Alignments** tab provides a before-and-after teaching workspace. Students can enter two DNA or protein sequences, configure a baseline alignment and a modified alignment, and compare global/local mode, DNA match/mismatch scores, affine gap-open and gap-extension penalties, and (for protein experiments) BLOSUM/PAM substitution matrices.
+
+The workspace reports alignment score, percentage identity, gap columns, gap percentage and sequence coverage, displays both alignments side by side, and explains how changed parameters may alter the computational optimum and interpretation. It also warns students when higher identity is accompanied by lower coverage. Raw scores from different substitution matrices or alignment modes are explicitly not treated as directly comparable. A JSON comparison report can be downloaded.
+
+For a controlled practical, students should change one parameter at a time while keeping sequences and all other settings fixed. The comparison is a teaching aid; biological conclusions still require sequence provenance, appropriate evolutionary context and inspection of conserved motifs/domains.
+
+
+## Experiment 1: Linux and Python foundations
+
+Experiment 1 now includes a browser-based, safe Linux shell simulator and a guided Python learning workspace.
+
+### Linux shell simulator
+Students can practise `pwd`, `ls`, `cd`, `mkdir`, `touch`, `cat`, `head`, `tail`, `grep`, `wc`, `cp`, `mv`, `man`, `chmod`, simple pipes (`|`) and output redirection (`>`). Commands operate only on an in-memory virtual file system. They do not execute arbitrary shell commands or modify the Streamlit host.
+
+### Python learning workspace
+Seven editable lessons cover:
+1. First program and comments
+2. Variables and data types
+3. Strings, lists and indexing
+4. Conditions and loops
+5. Functions
+6. Biopython `Seq` objects
+7. Reading a FASTA record with Biopython
+
+The additions are implemented in the existing `app.py`; no new runtime dependency or application module is required.
+
+
+## Teaching approach and student level
+
+The interface is designed for second-year B.Tech Biotechnology undergraduates who may have limited prior exposure to molecular biology, Linux or programming. Experiment 1 begins with plain-language explanations of DNA, genes, proteins, sequences, databases, files, programming and Linux before moving into practical exercises. Students are encouraged to copy, run, change and rerun examples. The application uses a full-width layout, colourful learning cards and clear beginner-oriented instructions.

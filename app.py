@@ -1,5 +1,5 @@
 import streamlit as st
-import json, io, contextlib, ast, textwrap, datetime
+import json, io, contextlib, ast, textwrap, datetime, random, re
 from pathlib import Path
 from lab_content import EXPERIMENTS
 
@@ -13,7 +13,20 @@ st.markdown("""
 :root {--ink:#172554;--muted:#53627d;--cyan:#06b6d4;--blue:#2563eb;--violet:#7c3aed;--mint:#10b981;--paper:#f4f7ff;}
 html,body,[class*="css"]{font-family:'DM Sans',sans-serif}
 .stApp{background:linear-gradient(135deg,#f5f8ff 0%,#eef6ff 50%,#f7f2ff 100%);color:var(--ink)}
-.block-container{max-width:1440px;padding-top:1.4rem;padding-bottom:3rem}
+.block-container{max-width:100%;width:100%;padding:1.1rem clamp(1rem,2.2vw,2.8rem) 3rem}
+[data-testid="stAppViewBlockContainer"]{max-width:100%;padding-left:clamp(1rem,2vw,2.5rem);padding-right:clamp(1rem,2vw,2.5rem)}
+div[data-testid="stSidebar"]{min-width:285px}
+div[data-testid="stSidebar"]>div{padding-top:1.2rem}
+.stTabs [data-baseweb="tab-list"]{gap:.45rem;flex-wrap:wrap}
+.stTabs [data-baseweb="tab"]{background:#ffffffd9;border:1px solid #dbeafe;border-radius:13px 13px 0 0;padding:.65rem 1rem}
+.stTabs [aria-selected="true"]{background:linear-gradient(100deg,#dbeafe,#ede9fe)!important;color:#312e81!important}
+.stButton>button{min-height:2.7rem}
+div[data-testid="stVerticalBlockBorderWrapper"]{border-radius:18px}
+.student-note{background:linear-gradient(115deg,#ecfeff,#eff6ff 52%,#f5f3ff);border:1px solid #bae6fd;border-radius:20px;padding:1.25rem 1.4rem;margin:.7rem 0 1rem}
+.student-note h3{margin:.1rem 0 .45rem;color:#1e3a8a}
+.student-chip{display:inline-block;background:#fff;border:1px solid #c4b5fd;color:#5b21b6;border-radius:999px;padding:.22rem .65rem;margin:.2rem;font-size:.82rem;font-weight:700}
+.lesson-card{background:linear-gradient(135deg,#fff,#f0f9ff);border:1px solid #bae6fd;border-radius:16px;padding:1rem;margin:.45rem 0}
+.terminal-hint{background:#111827;color:#a7f3d0;border-radius:12px;padding:.8rem 1rem;font-family:'IBM Plex Mono',monospace}
 h1,h2,h3{font-family:'Space Grotesk',sans-serif;color:#14244a}
 .hero{padding:2.2rem 2.4rem;border-radius:26px;color:white;background:linear-gradient(115deg,#142b70,#2563eb 48%,#7c3aed);box-shadow:0 18px 45px #1e40af25;margin-bottom:1.2rem}
 .hero h1{color:white;font-size:2.45rem;line-height:1.12;margin:.25rem 0}
@@ -33,6 +46,16 @@ div[data-testid="stSidebar"] .stRadio label{padding:.25rem 0}
 .stDownloadButton>button{border-radius:12px;border:1px solid #c7d2fe;background:#eef2ff;color:#273c83;font-weight:700}
 div[data-testid="stCode"]{border-radius:14px}
 [data-testid="stMetric"]{background:white;border:1px solid #dce6fb;padding:12px;border-radius:14px}
+
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+html,body,[class*="css"]{font-family:'DM Sans',sans-serif;letter-spacing:.005em}
+h1,h2,h3,h4{font-family:'Manrope',sans-serif;letter-spacing:-.025em}
+p,li,label{line-height:1.62}
+pre,code,[data-testid="stCode"]{font-family:'IBM Plex Mono',monospace!important}
+.stTabs [data-baseweb="tab"]{font-family:'Manrope',sans-serif;font-weight:700}
+.quiz-card{background:linear-gradient(120deg,#eff6ff,#f5f3ff);border:1px solid #c7d2fe;border-radius:16px;padding:1rem;margin:.55rem 0}
+.joke-card{background:linear-gradient(120deg,#fff7ed,#fdf2f8);border:1px solid #fed7aa;border-radius:16px;padding:1rem}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -59,6 +82,723 @@ def run_student_code(source):
     with contextlib.redirect_stdout(out):
         exec(compile(tree, "<student-editor>", "exec"), scope, scope)
     return out.getvalue() or "Code executed successfully (no text output)."
+
+
+
+# ---------------- Experiment 1: safe classroom terminal ----------------
+LINUX_HELP = {
+    "pwd":"Print the current working directory.",
+    "ls":"List files and folders. Try: ls -l or ls -lh",
+    "cd":"Change directory. Examples: cd data, cd .., cd ~",
+    "mkdir":"Create a directory. Example: mkdir results",
+    "touch":"Create an empty file. Example: touch notes.txt",
+    "cat":"Display a text file. Example: cat HBB_HUMAN.fasta",
+    "head":"Show the first lines. Example: head -n 2 HBB_HUMAN.fasta",
+    "tail":"Show the last lines. Example: tail -n 2 HBB_HUMAN.fasta",
+    "grep":"Find matching text. Example: grep '>' HBB_HUMAN.fasta",
+    "wc":"Count lines, words or characters. Example: wc -c HBB_HUMAN.fasta",
+    "cp":"Copy a file. Example: cp input.fasta backup.fasta",
+    "mv":"Rename or move a file. Example: mv notes.txt lab_notes.txt",
+    "man":"Show help for a supported command. Example: man grep",
+    "chmod":"Explain file permissions. This simulator does not change host permissions.",
+    "clear":"Clear the simulated terminal output."
+}
+def init_virtual_shell():
+    if "lab1_fs" not in st.session_state:
+        st.session_state.lab1_fs={
+            "/home/student":{"kind":"dir"},
+            "/home/student/data":{"kind":"dir"},
+            "/home/student/results":{"kind":"dir"},
+            "/home/student/HBB_HUMAN.fasta":{"kind":"file","data":">sp|P68871|HBB_HUMAN Hemoglobin subunit beta OS=Homo sapiens\nMVHLTPEEKSAVTALWGKVNVDEVGGEALGRLLVVYPWTQRFFESFGDLSTPDAVMGNPKVKAHGKKVLGAFSDGLAHLDNLKGTFATLSELHCDKLHVDPENFRLLGNVLVCVLAHHFGKEFTPPVQAAYQKVVAGVANALAHKY\n"},
+            "/home/student/notes.txt":{"kind":"file","data":"Bioinformatics practical notes\nRecord accession versions and retrieval dates.\n"}
+        }
+    st.session_state.setdefault("lab1_cwd","/home/student")
+    st.session_state.setdefault("lab1_terminal_history",[])
+def _vpath(cwd,p):
+    if p=="~":return "/home/student"
+    raw=p if p.startswith("/") else cwd.rstrip("/")+"/"+p
+    parts=[]
+    for x in raw.split("/"):
+        if x in ("","."):continue
+        if x=="..":
+            if parts:parts.pop()
+        else:parts.append(x)
+    return "/"+"/".join(parts)
+def virtual_linux_command(line):
+    init_virtual_shell()
+    fs=st.session_state.lab1_fs;cwd=st.session_state.lab1_cwd;line=line.strip()
+    if not line:return ""
+    if "|" in line:
+        chunks=[x.strip() for x in line.split("|")]
+        result=virtual_linux_command(chunks[0])
+        for stage in chunks[1:]:
+            parts=__import__("shlex").split(stage)
+            if not parts:continue
+            cmd,args=parts[0],parts[1:]
+            if cmd=="grep":
+                pat=args[-1].strip("'\"") if args else ""
+                result="\n".join(x for x in result.splitlines() if pat in x)
+            elif cmd=="tr" and args and args[0] in ("-d","--delete"):
+                chars=args[1].strip("'\"").replace("\\n","\n") if len(args)>1 else ""
+                result="".join(c for c in result if c not in chars)
+            elif cmd=="wc":
+                mode=args[0] if args else "-l"
+                result=str(len(result.splitlines()) if mode=="-l" else len(result.split()) if mode=="-w" else len(result))
+            elif cmd=="sort":result="\n".join(sorted(result.splitlines()))
+            elif cmd=="uniq":
+                ls=result.splitlines();result="\n".join(x for i,x in enumerate(ls) if i==0 or x!=ls[i-1])
+            else:return f"Unsupported pipe stage: {cmd}. Try grep, tr, wc, sort or uniq."
+        return result
+    redirect=None
+    if ">" in line:
+        line,redirect=line.split(">",1);line=line.strip();redirect=redirect.strip()
+    try:parts=__import__("shlex").split(line)
+    except ValueError as e:return f"Syntax error: {e}"
+    if not parts:return ""
+    cmd,args=parts[0],parts[1:]
+    def target(p):return _vpath(cwd,p)
+    out=""
+    if cmd=="help":out="Available commands:\n"+"\n".join(f"{k:<9} {v}" for k,v in LINUX_HELP.items())+"\nPipes: cat file | grep pattern | wc -l\nRedirection: echo text > file"
+    elif cmd=="pwd":out=cwd
+    elif cmd=="ls":
+        path=target(args[-1]) if args and not args[0].startswith("-") else cwd
+        if path not in fs or fs[path]["kind"]!="dir":out=f"ls: cannot access '{path}': directory not found"
+        else:
+            children=sorted(k[len(path.rstrip("/"))+1:] for k in fs if k.startswith(path.rstrip("/")+"/") and "/" not in k[len(path.rstrip("/"))+1:])
+            out="\n".join(children) if children else "(empty directory)"
+            if "-l" in args or "-lh" in args:out="\n".join(("drwxr-xr-x  <DIR>  "+x if fs[path.rstrip("/")+"/"+x]["kind"]=="dir" else "-rw-r--r--  <FILE> "+x) for x in children) or "(empty directory)"
+    elif cmd=="cd":
+        dest=target(args[0]) if args else "/home/student"
+        if dest in fs and fs[dest]["kind"]=="dir":st.session_state.lab1_cwd=dest;out=f"Directory changed to {dest}"
+        else:out=f"cd: no such directory: {args[0] if args else dest}"
+    elif cmd=="mkdir":
+        for a in args:
+            p=target(a)
+            if p in fs:out+=f"mkdir: {a}: already exists\n"
+            else:fs[p]={"kind":"dir"};out+=f"Created directory {a}\n"
+    elif cmd=="touch":
+        for a in args:fs.setdefault(target(a),{"kind":"file","data":""});out+=f"Created/updated timestamp: {a}\n"
+    elif cmd in ("cat","head","tail"):
+        if not args:out="Please provide a file name."
+        else:
+            p=target(args[-1])
+            if p not in fs or fs[p]["kind"]!="file":out=f"{cmd}: {args[-1]}: file not found"
+            else:
+                data=fs[p]["data"]
+                if cmd in ("head","tail"):
+                    n=10
+                    if "-n" in args:
+                        try:n=int(args[args.index("-n")+1])
+                        except Exception:pass
+                    data="\n".join(data.splitlines()[:n] if cmd=="head" else data.splitlines()[-n:])
+                out=data
+    elif cmd=="echo":out=" ".join(args).strip("'\"")
+    elif cmd=="grep":
+        if len(args)<2:out="Usage: grep PATTERN FILE"
+        else:
+            p=target(args[-1]);pat=args[0].strip("'\"")
+            out="\n".join(x for x in fs.get(p,{}).get("data","").splitlines() if pat in x)
+    elif cmd=="wc":
+        if not args:out="Usage: wc [-l|-w|-c] FILE"
+        else:
+            mode=args[0] if args[0].startswith("-") else "-l";data=fs.get(target(args[-1]),{}).get("data","")
+            out=str(len(data.splitlines()) if mode=="-l" else len(data.split()) if mode=="-w" else len(data))
+    elif cmd=="cp" and len(args)==2:
+        src,dst=target(args[0]),target(args[1])
+        if src not in fs or fs[src]["kind"]!="file":out="cp: source file not found"
+        else:fs[dst]=dict(fs[src]);out=f"Copied {args[0]} to {args[1]}"
+    elif cmd=="mv" and len(args)==2:
+        src,dst=target(args[0]),target(args[1])
+        if src not in fs:out="mv: source not found"
+        else:fs[dst]=fs.pop(src);out=f"Moved/renamed {args[0]} to {args[1]}"
+    elif cmd=="man":out=LINUX_HELP.get(args[0] if args else "", "No classroom manual entry. Try help.")
+    elif cmd=="chmod":out="Permissions: r=read, w=write, x=execute; u=owner, g=group, o=others. Example: chmod u+x script.py. Host permissions are never changed."
+    elif cmd=="python" and args and args[0] in ("--version","-V"):out="Python 3 classroom environment"
+    elif cmd=="pip":out="Package installation is disabled in this shared terminal. Biopython is available in the Python workspace."
+    elif cmd=="clear":st.session_state.lab1_terminal_history=[];return ""
+    else:out=f"Command '{cmd}' is not available in this safe simulator. Type help."
+    if redirect:
+        fs[target(redirect)]={"kind":"file","data":out+"\n"};return f"Output redirected to {redirect}"
+    return out
+def render_experiment1_foundations():
+    st.markdown("---")
+    st.markdown("""
+    <div class="student-note">
+      <div class="eyebrow" style="color:#7c3aed">START HERE · ZERO EXPERIENCE NEEDED</div>
+      <h3>🧬 Welcome to your first Bioinformatics practical!</h3>
+      <p><b>Bioinformatics</b> simply means using computers to understand biological information.
+      Think of DNA as a set of instructions written with four letters: A, T, G and C.
+      A protein is a molecule made from amino acids. In this lab, you will learn how to find,
+      read and analyse these biological sequences using a computer.</p>
+      <span class="student-chip">👩‍💻 Learn by doing</span>
+      <span class="student-chip">🐍 Beginner Python</span>
+      <span class="student-chip">💻 Linux basics</span>
+      <span class="student-chip">🔎 Find real biology data</span>
+    </div>
+    """,unsafe_allow_html=True)
+    with st.expander("🌱 The 5-minute biology + computer basics (read this first)",expanded=True):
+        st.markdown("""
+        **1. What is DNA?** DNA is a molecule that stores biological instructions. It is written using four letters: A, T, G and C.
+
+        **2. What is a gene?** A gene is a region of DNA that can contain instructions for making a functional product, often a protein.
+
+        **3. What is a protein?** Proteins are chains made from amino acids. They do many jobs in cells, such as carrying oxygen or helping chemical reactions happen.
+
+        **4. What is a sequence?** It is simply the order of letters. Example: `ATGCGTAA`.
+
+        **5. What is a database?** It is an organised online collection of information. NCBI and UniProt are websites where scientists find DNA and protein records.
+
+        **6. What is a file?** A file stores information on a computer. A folder keeps related files together.
+
+        **7. What is programming?** Programming means giving a computer clear instructions. Python is one language used to write those instructions.
+
+        **8. What is Linux?** Linux is an operating system. The terminal is a text-based way to give it commands. You do not need to memorise commands; practise and learn what each one does.
+        """)
+    st.info("💡 Learning tip: First read the short explanation, then copy the example, run it, change one thing and run it again. Errors are part of learning—not a reason to panic!")
+    st.markdown("## 🖥️ Linux shell and console — guided practice")
+    st.write("A safe browser-based Linux command simulator. Commands operate on a virtual classroom file system and never access the hosting server.")
+    init_virtual_shell()
+    st.markdown("A terminal is a text box where you type instructions. For example, `pwd` asks: “Which folder am I in?” and `ls` asks: “What is inside this folder?” Start with these two.")
+    st.dataframe([{"Command":k,"In simple words":v} for k,v in LINUX_HELP.items()],use_container_width=True,hide_index=True)
+    st.markdown("#### Try commands in the console")
+    st.caption("Try `pwd`, `ls -lh`, `cd data`, `cd ..`, `mkdir practice`, `touch sample.txt`, `cat HBB_HUMAN.fasta`, `grep '>' HBB_HUMAN.fasta`, `cat HBB_HUMAN.fasta | grep '>' | wc -l`, or `man grep`.")
+    with st.form("linux_console_form",clear_on_submit=True):
+        command=st.text_input("student@bioinfo:~$",placeholder="Type a command, e.g. ls -lh")
+        run=st.form_submit_button("▶ Execute command")
+    if run and command.strip():
+        st.session_state.lab1_terminal_history.append((command,virtual_linux_command(command)))
+    for cmd,res in st.session_state.lab1_terminal_history[-12:]:
+        st.code(f"$ {cmd}\n{res}",language="bash")
+    st.markdown("**Command-line concepts**")
+    st.markdown("- `.` current directory; `..` parent directory; `~` home directory.")
+    st.markdown("- Absolute paths begin with `/`; relative paths start from the current directory.")
+    st.markdown("- `>` redirects output to a file; `|` passes output to another command.")
+    st.markdown("- `grep` searches patterns; `tr` transforms characters; `wc` counts lines, words or characters.")
+    st.warning("Never run unfamiliar `sudo`, `rm -rf` or permission-changing commands on a real system. The simulator deliberately excludes destructive operations.")
+    st.markdown("---")
+    st.markdown("## 🐍 Python fundamentals for life sciences")
+    st.markdown("Python is a way to tell the computer what to do. You do not need to know everything before starting. Choose a lesson, read the comments in the code, press **Run**, and then try changing a value.")
+    st.markdown('<div class="lesson-card"><b>Quick example:</b> <code>print("Hello, bioinformatics!")</code><br/>The word <code>print</code> tells Python to display something on the screen. The text inside quotation marks is the message.</div>',unsafe_allow_html=True)
+    py_topics={
+      "1 · First program and comments":'''# A comment begins with # and is ignored by Python
+print("Welcome to Bioinformatics!")
+print("My first Python practical")''',
+      "2 · Variables and data types":'''gene = "HBB"
+sequence_length = 147
+gc_fraction = 0.42
+is_protein = True
+print("Gene:", gene)
+print("Length:", sequence_length)
+print("GC fraction:", gc_fraction)
+print("Protein sequence?", is_protein)
+print(type(gene), type(sequence_length), type(gc_fraction))''',
+      "3 · Strings, lists and indexing":'''sequence = "ATGCGTAA"
+bases = ["A", "T", "G", "C"]
+print("First base:", sequence[0])
+print("Last base:", sequence[-1])
+print("Length:", len(sequence))
+print("First three bases:", sequence[:3])''',
+      "4 · Conditions and loops":'''sequence = "ATGCGTAA"
+for base in sequence:
+    print(base)
+gc_count = sequence.count("G") + sequence.count("C")
+gc_percent = gc_count / len(sequence) * 100
+if gc_percent >= 50:
+    print("GC-rich example")
+else:
+    print("AT-rich example")
+print("GC%:", round(gc_percent, 2))''',
+      "5 · Functions":'''def gc_content(dna):
+    dna = dna.upper()
+    gc = dna.count("G") + dna.count("C")
+    return gc / len(dna) * 100
+sequence = "ATGCGTAA"
+print("GC content:", round(gc_content(sequence), 2), "%")''',
+      "6 · Biopython sequence objects":'''from Bio.Seq import Seq
+dna = Seq("ATGCGTAA")
+print("DNA:", dna)
+print("Reverse complement:", dna.reverse_complement())
+print("RNA:", dna.transcribe())
+print("Protein:", dna.translate())
+print("Length:", len(dna))''',
+      "7 · Read a FASTA file with Biopython":'''from Bio import SeqIO
+record = SeqIO.read("examples/beta_globin_practice_cds.fasta", "fasta")
+print("ID:", record.id)
+print("Description:", record.description)
+print("Sequence length:", len(record.seq))
+print("First 30 bases:", record.seq[:30])'''
+    }
+    topic=st.selectbox("Choose a Python learning module",list(py_topics),key="lab1_py_topic")
+    pykey="lab1_py_editor"
+    if pykey not in st.session_state or st.session_state.get("lab1_py_loaded_topic")!=topic:
+        st.session_state[pykey]=py_topics[topic]
+    st.session_state["lab1_py_loaded_topic"]=topic
+    st.text_area("Your code (you can edit anything here)",key=pykey,height=300,help="Click inside the editor, change the code, and run it. If an error appears, read the message and check spelling, brackets and indentation.")
+    st.caption("How to use: ① Select a lesson  ② Read the comments (#)  ③ Click Run  ④ Change one line  ⑤ Run again and compare.")
+    if st.button("▶ Run my Python code",key="lab1_run_python"):
+        try:
+            st.success("Program executed.")
+            st.code(run_student_code(st.session_state[pykey]),language="text")
+        except Exception as e:st.error(f"{type(e).__name__}: {e}")
+    st.markdown("**Core concepts**")
+    st.markdown("- Variables store values; strings, integers, floats and Booleans represent common data types.")
+    st.markdown("- Lists hold multiple items; indexing begins at zero.")
+    st.markdown("- `if/else` selects a path; `for` repeats statements; functions package reusable operations.")
+    st.markdown("- Biopython `Seq` objects support reverse complementation, transcription and translation.")
+
+
+HISTORY = {
+1:("1977–1982 · Public sequence databases","GenBank, EMBL and DDBJ emerged as major public nucleotide sequence repositories in the early 1980s. FASTA became a widely used plain-text exchange format; UniProt later consolidated protein sequence and annotation resources."),
+2:("1970 · Needleman–Wunsch","Needleman and Wunsch published a dynamic-programming method for optimal global biological sequence alignment in 1970."),
+3:("1981–1982 · Smith–Waterman and Gotoh","Smith and Waterman introduced local sequence alignment in 1981. Gotoh's 1982 formulation made affine-gap alignment practical in O(mn) time."),
+4:("1978 and 1992 · PAM and BLOSUM","Dayhoff and colleagues developed PAM matrices from accepted point mutations. Henikoff and Henikoff introduced BLOSUM matrices in 1992 using conserved protein blocks."),
+5:("1980s–1990s · Alignment statistics","As sequence databases expanded, statistical significance, coverage and evolutionary context became central to evaluating sequence matches beyond raw score or identity."),
+6:("1990 · BLAST","Altschul and colleagues introduced BLAST in 1990 as a fast heuristic for finding local sequence similarities in large databases."),
+7:("1997 onward · PSI-BLAST","PSI-BLAST extended BLAST by building a position-specific scoring matrix from significant hits and iterating searches to detect distant protein relatives."),
+8:("1980s–2010s · Progressive MSA","Clustal methods evolved from early progressive alignment to ClustalW and Clustal Omega, improving alignment strategies and scalability."),
+9:("2000s–2010s · MUSCLE and Jalview","MUSCLE introduced efficient progressive and iterative-refinement strategies. Jalview became a widely used environment for inspecting alignment conservation and annotations."),
+10:("1990s–2000s · Profile HMMs and Pfam","Profile hidden Markov models enabled position-specific protein-family modelling. HMMER and Pfam made sensitive family and domain annotation practical at genome scale."),
+11:("1980s–2000s · COI DNA barcoding","Mitochondrial cytochrome c oxidase subunit I became a widely used animal DNA barcode, supported by reference libraries and phylogenetic analyses."),
+12:("1985 · Phylogenetic bootstrap","Felsenstein introduced bootstrap resampling for phylogenetic inference in 1985. Resampling alignment columns assesses how consistently clades are recovered."),
+13:("2021 · AlphaFold2","AlphaFold2 substantially improved computational protein structure prediction. Confidence measures such as pLDDT and PAE help users interpret model reliability.")
+}
+JOKES=[
+"Why did the DNA go to therapy? It had too many issues with its complementary partner.",
+"Why was the bioinformatician calm? They had already aligned their expectations.",
+"Why did the protein bring a map? It was trying to find its fold.",
+"What did one nucleotide say to the other? Stop being so complementary!",
+"Why did the algorithm break up with the sequence? Too many gaps in communication.",
+"Why are phylogenetic trees bad at keeping secrets? Their branches always tell a story.",
+"Why did the FASTA file feel confident? It had a strong header.",
+"Why did the scientist love control groups? They kept the experiments grounded."
+]
+def explain_line(line):
+    t=line.strip()
+    if not t:return "Blank line separates logical blocks."
+    if t.startswith("#"):return "Comment: explains the purpose of this step; Python does not execute it."
+    if t.startswith(("import ","from ")):return "Imports a Python or bioinformatics library so its functions can be used."
+    if t.startswith("def "):return "Defines a reusable function. Its indented statements run when the function is called."
+    if t.startswith("for ") and t.endswith(":"):return "Starts a loop that repeats the indented statements for each item."
+    if t.startswith("while ") and t.endswith(":"):return "Repeats the indented block while the condition remains true."
+    if t.startswith("if ") and t.endswith(":"):return "Checks a condition and runs the indented block only when it is true."
+    if "SeqIO.parse" in t or "SeqIO.read" in t:return "Reads sequence records from a file and makes their identifiers and sequences available."
+    if "PairwiseAligner" in t:return "Creates a pairwise sequence aligner; its mode and scoring parameters define the alignment task."
+    if "substitution_matrices.load" in t:return "Loads an amino-acid substitution matrix that scores residue pairs."
+    if "translate(" in t:return "Translates nucleotide triplets (codons) into amino acids using the selected genetic code."
+    if "reverse_complement" in t:return "Generates the reverse-complement sequence representing the opposite DNA strand."
+    if "print(" in t:return "Displays a value so you can inspect the result."
+    if "max(" in t:return "Selects the largest candidate score, commonly used in dynamic-programming alignment."
+    if "return " in t:return "Sends a calculated value back to the code that called the function."
+    if "=" in t and "==" not in t:return "Assigns a value to a variable. The variable stores data used later in the analysis."
+    if t.endswith(":"):return "Begins an indented code block. Indentation determines which statements belong to it."
+    return "Executes this statement as part of the analysis; interpret it together with the surrounding code."
+def show_code_explanation(source):
+    with st.expander("🧑‍🏫 Explain this program — beginner-friendly walkthrough"):
+        st.caption("Read the explanation from top to bottom. Change one line, predict the effect, and then run the program.")
+        rows=[{"Line":i,"Code":line[:110] or " ","Explanation":explain_line(line)} for i,line in enumerate(source.splitlines(),1) if line.strip()]
+        st.dataframe(rows,use_container_width=True,hide_index=True)
+def show_result_visuals(output):
+    if not output:return
+    st.markdown("#### Advanced result visualisations")
+    if "DP matrix:" in output:
+        rows=[]
+        for line in output.split("DP matrix:",1)[1].splitlines():
+            m=re.match(r"\s*(\[[\-\d,\s]+\])",line)
+            if m:
+                try:rows.append(ast.literal_eval(m.group(1)))
+                except Exception:pass
+        if rows and len({len(x) for x in rows})==1:
+            st.markdown("**Dynamic-programming score matrix**")
+            st.dataframe(rows,use_container_width=True)
+            st.caption("Each cell stores the best score for a pair of sequence prefixes. The bottom-right cell contains the optimal global score.")
+    scores=[]
+    for line in output.splitlines():
+        m=re.search(r"(BLOSUM\d+|PAM\d+).*?score\s*[:=]?\s*(-?\d+(?:\.\d+)?)",line,re.I)
+        if m:scores.append({"Matrix":m.group(1).upper(),"Score":float(m.group(2))})
+    if len(scores)>1:
+        st.markdown("**Alignment score comparison**")
+        st.bar_chart(scores,x="Matrix",y="Score",use_container_width=True)
+        st.caption("Raw scores from different substitution matrices are not necessarily on a common scale.")
+    lengths=[]
+    for line in output.splitlines():
+        m=re.search(r"([A-Za-z0-9_.-]+)\s+length\s+(\d+)",line)
+        if m:lengths.append({"Sequence":m.group(1),"Length":int(m.group(2))})
+    if len(lengths)>1:
+        st.markdown("**Sequence-length comparison**")
+        st.bar_chart(lengths,x="Sequence",y="Length",use_container_width=True)
+
+
+# -----------------------------------------------------------------------------
+# Interactive alignment comparison laboratory (Experiments 02–05)
+# -----------------------------------------------------------------------------
+def calculate_alignment_comparison(seq_a, seq_b, mode, match, mismatch, gap_open, gap_extend, matrix_name):
+    """Calculate an alignment and interpretable metrics using Biopython."""
+    from Bio import Align
+    from Bio.Align import substitution_matrices
+    a=(seq_a or "").replace(" ","").replace("\n","").upper()
+    b=(seq_b or "").replace(" ","").replace("\n","").upper()
+    if not a or not b:
+        raise ValueError("Enter both sequences before running the comparison.")
+    if len(a)>3000 or len(b)>3000:
+        raise ValueError("For this interactive teaching comparison, each sequence is limited to 3,000 characters.")
+    if any(ch not in "ACGTUN" for ch in a+b) and matrix_name=="DNA (match/mismatch)":
+        raise ValueError("DNA sequences may contain A, C, G, T, U or N only.")
+    aligner=Align.PairwiseAligner()
+    aligner.mode=mode.lower()
+    aligner.open_gap_score=float(gap_open)
+    aligner.extend_gap_score=float(gap_extend)
+    if matrix_name=="DNA (match/mismatch)":
+        aligner.match_score=float(match)
+        aligner.mismatch_score=float(mismatch)
+    else:
+        matrix=substitution_matrices.load(matrix_name)
+        allowed=set(matrix.alphabet)
+        bad=sorted(set(a+b)-allowed)
+        if bad:
+            raise ValueError(f"The selected {matrix_name} matrix does not support: {', '.join(bad)}. Use protein sequences and a compatible matrix.")
+        aligner.substitution_matrix=matrix
+    aln=aligner.align(a,b)[0]
+    formatted=str(aln)
+    aligned_a=[]; aligned_b=[]
+    for line in formatted.splitlines():
+        parts=line.split()
+        if len(parts)>=3 and parts[0]=="target": aligned_a.append(parts[2])
+        elif len(parts)>=3 and parts[0]=="query": aligned_b.append(parts[2])
+    aa="".join(aligned_a); bb="".join(aligned_b)
+    if not aa or not bb:
+        # Fallback: coordinates still provide a reliable score, but report no fabricated alignment string.
+        aa=a; bb=b
+    paired=[(x,y) for x,y in zip(aa,bb) if x!="-" and y!="-"]
+    identities=sum(x==y for x,y in paired)
+    aligned_columns=max(len(aa),len(bb))
+    gap_columns=sum(x=="-" or y=="-" for x,y in zip(aa,bb))
+    identity=100*identities/max(1,len(paired))
+    coverage_a=100*sum(x!="-" for x in aa)/len(a)
+    coverage_b=100*sum(y!="-" for y in bb)/len(b)
+    return {"score":float(aln.score),"aligned_a":aa,"aligned_b":bb,"identity":identity,
+            "identities":identities,"paired":len(paired),"columns":aligned_columns,"gaps":gap_columns,
+            "gap_percent":100*gap_columns/max(1,aligned_columns),"coverage_a":coverage_a,"coverage_b":coverage_b,
+            "mode":mode,"matrix":matrix_name,"gap_open":float(gap_open),"gap_extend":float(gap_extend),
+            "length_a":len(a),"length_b":len(b)}
+
+def render_alignment_comparison(exp_number):
+    st.markdown("### ⚖️ Interactive before-and-after alignment comparison")
+    st.write("Use the baseline as your control. Change one or more settings in the modified analysis, run both, and compare the alignment and biological interpretation. For a fair experiment, change only one parameter at a time.")
+    protein_exp=exp_number in (4,5)
+    if protein_exp:
+        default_a="MKWVTFISLLFLFSSAYS"
+        default_b="MKWVTFISALFLFSSAYS"
+        matrices=["BLOSUM62","BLOSUM45","BLOSUM80","PAM250","PAM30"]
+        default_matrix="BLOSUM62"
+        st.caption("Protein alignment mode: use amino-acid sequences. BLOSUM/PAM matrices score amino-acid substitutions.")
+    else:
+        default_a="GATTACAGATTACA"
+        default_b="GATTTACAGTATCA"
+        matrices=["DNA (match/mismatch)"]
+        default_matrix=matrices[0]
+        st.caption("Nucleotide alignment mode: use DNA sequences. Match and mismatch scores are used instead of protein substitution matrices.")
+    with st.expander("🧬 Sequence inputs",expanded=True):
+        ca,cb=st.columns(2)
+        seq_a=ca.text_area("Sequence A / reference",value=default_a,key=f"compare_a_{exp_number}",height=100)
+        seq_b=cb.text_area("Sequence B / query",value=default_b,key=f"compare_b_{exp_number}",height=100)
+    st.markdown("#### Baseline parameters")
+    b1,b2,b3,b4=st.columns(4)
+    base_mode=b1.selectbox("Alignment mode",["Global","Local"],index=0,key=f"base_mode_{exp_number}")
+    base_matrix=b2.selectbox("Scoring model",matrices,index=matrices.index(default_matrix),key=f"base_matrix_{exp_number}")
+    base_open=b3.number_input("Gap-open score",value=-5.0,step=0.5,key=f"base_open_{exp_number}")
+    base_extend=b4.number_input("Gap-extension score",value=-1.0,step=0.5,key=f"base_extend_{exp_number}")
+    if not protein_exp:
+        bm,bmm=st.columns(2)
+        base_match=bm.number_input("Match score",value=2.0,step=0.5,key=f"base_match_{exp_number}")
+        base_mismatch=bmm.number_input("Mismatch score",value=-1.0,step=0.5,key=f"base_mismatch_{exp_number}")
+    else: base_match,base_mismatch=2.0,-1.0
+    st.markdown("#### Modified parameters")
+    m1,m2,m3,m4=st.columns(4)
+    mod_mode=m1.selectbox("Alignment mode (modified)",["Global","Local"],index=["Global","Local"].index(base_mode),key=f"mod_mode_{exp_number}")
+    mod_matrix=m2.selectbox("Scoring model (modified)",matrices,index=matrices.index(base_matrix),key=f"mod_matrix_{exp_number}")
+    mod_open=m3.number_input("Gap-open score (modified)",value=-10.0,step=0.5,key=f"mod_open_{exp_number}")
+    mod_extend=m4.number_input("Gap-extension score (modified)",value=-0.5,step=0.5,key=f"mod_extend_{exp_number}")
+    if not protein_exp:
+        mm,mmm=st.columns(2)
+        mod_match=mm.number_input("Match score (modified)",value=base_match,step=0.5,key=f"mod_match_{exp_number}")
+        mod_mismatch=mmm.number_input("Mismatch score (modified)",value=base_mismatch,step=0.5,key=f"mod_mismatch_{exp_number}")
+    else: mod_match,mod_mismatch=base_match,base_mismatch
+    if st.button("▶ Compare both alignments",key=f"run_compare_{exp_number}",type="primary"):
+        try:
+            before=calculate_alignment_comparison(seq_a,seq_b,base_mode,base_match,base_mismatch,base_open,base_extend,base_matrix)
+            after=calculate_alignment_comparison(seq_a,seq_b,mod_mode,mod_match,mod_mismatch,mod_open,mod_extend,mod_matrix)
+            st.session_state[f"alignment_compare_{exp_number}"]={"before":before,"after":after}
+        except Exception as exc: st.error(f"Unable to calculate comparison: {exc}")
+    result=st.session_state.get(f"alignment_compare_{exp_number}")
+    if result:
+        before,after=result["before"],result["after"]
+        st.markdown("---\n### Comparison results")
+        metric_rows=[("Alignment score","score"),("Identity (%)","identity"),("Gap columns","gaps"),("Gap columns (%)","gap_percent"),("Sequence A coverage (%)","coverage_a"),("Sequence B coverage (%)","coverage_b")]
+        cols=st.columns(3)
+        cols[0].markdown("**Metric**"); cols[1].markdown("**Baseline**"); cols[2].markdown("**Modified**")
+        for label,key in metric_rows:
+            cols=st.columns(3); cols[0].write(label); cols[1].write(f"{before[key]:.2f}" if isinstance(before[key],float) else before[key]); cols[2].write(f"{after[key]:.2f}" if isinstance(after[key],float) else after[key])
+        left,right=st.columns(2)
+        with left:
+            st.markdown("**Baseline alignment**")
+            st.code(f"A  {before['aligned_a']}\n   {''.join('|' if x==y and x!='-' else ' ' for x,y in zip(before['aligned_a'],before['aligned_b']))}\nB  {before['aligned_b']}",language="text")
+            st.caption(f"{before['mode']} · {before['matrix']} · gap open {before['gap_open']:g}, extend {before['gap_extend']:g}")
+        with right:
+            st.markdown("**Modified alignment**")
+            st.code(f"A  {after['aligned_a']}\n   {''.join('|' if x==y and x!='-' else ' ' for x,y in zip(after['aligned_a'],after['aligned_b']))}\nB  {after['aligned_b']}",language="text")
+            st.caption(f"{after['mode']} · {after['matrix']} · gap open {after['gap_open']:g}, extend {after['gap_extend']:g}")
+        st.markdown("#### What changed, and why?")
+        score_delta=after['score']-before['score']; id_delta=after['identity']-before['identity']; gap_delta=after['gaps']-before['gaps']
+        st.write(f"The alignment score changed by **{score_delta:+.2f}**, percentage identity by **{id_delta:+.2f} percentage points**, and the number of gap columns by **{gap_delta:+d}**.")
+        explanations=[]
+        if before['mode']!=after['mode']:
+            explanations.append("The alignment objective changed from **"+before['mode'].lower()+"** to **"+after['mode'].lower()+"**. Global alignment optimises correspondence across the full sequences, whereas local alignment identifies the highest-scoring matching subsections. Scores from these two modes should not be treated as directly equivalent.")
+        if before['matrix']!=after['matrix']:
+            explanations.append("The substitution model changed. BLOSUM and PAM matrices encode different empirical substitution patterns and evolutionary distances; a different matrix can alter which conservative substitutions are favoured and where gaps are placed. Raw scores across different matrices are not directly comparable.")
+        if before['gap_open']!=after['gap_open'] or before['gap_extend']!=after['gap_extend']:
+            explanations.append("Gap penalties changed. A more negative gap-opening score discourages starting a new gap; a more negative extension score discourages lengthening an existing gap. This can shift the balance between mismatches and insertion/deletion representation.")
+        if before['identity']!=after['identity']:
+            explanations.append(f"Identity changed from {before['identity']:.2f}% to {after['identity']:.2f}%. This is a property of the selected alignment, not necessarily a change in the underlying evolutionary relationship. Check the aligned length and coverage before interpreting the difference.")
+        if before['coverage_a']!=after['coverage_a'] or before['coverage_b']!=after['coverage_b']:
+            explanations.append("Coverage changed. In particular, a local alignment may achieve a high identity over a shorter segment. High identity over a short region does not establish full-length similarity.")
+        if before['gaps']!=after['gaps']:
+            explanations.append("The number of gap columns changed, indicating that the algorithm selected a different representation of insertions/deletions under the new scoring scheme. Inspect gap positions and whether they interrupt known motifs or domains.")
+        if not explanations: explanations.append("The reported summary metrics did not change. The tested parameter change may not affect the optimal alignment for these sequences; this is itself a useful observation. Try a more divergent pair or a different parameter range.")
+        for item in explanations: st.markdown(f"- {item}")
+        if after['identity']>before['identity'] and after['coverage_a']<before['coverage_a']:
+            st.warning("The modified alignment has higher identity but lower coverage. Do not automatically call it biologically better: it may simply align a shorter, more conserved segment.")
+        st.info("Scientific conclusion: alignment parameters influence the computational optimum and can change the reported similarity pattern. They do not change the biological sequences themselves. Select parameters appropriate to the expected evolutionary relationship and report the settings alongside the results.")
+        st.download_button("⬇ Download comparison report",data=("VIRTUAL BIOINFORMATICS LAB — ALIGNMENT COMPARISON\n\n"+json.dumps(result,indent=2)),file_name=f"experiment_{exp_number:02d}_alignment_comparison.json",mime="application/json",key=f"download_compare_{exp_number}")
+
+
+# -----------------------------------------------------------------------------
+# Experiment-specific scientific results interpretation engine
+# The engine only interprets values actually present in the student's output.
+# It deliberately reports missing evidence instead of fabricating conclusions.
+# -----------------------------------------------------------------------------
+def _find_all(pattern, text, cast=str, flags=re.I):
+    vals=[]
+    for m in re.finditer(pattern,text,flags):
+        try: vals.append(cast(m.group(1)))
+        except (ValueError,TypeError): pass
+    return vals
+
+def _first(pattern,text,cast=str,default=None,flags=re.I):
+    vals=_find_all(pattern,text,cast,flags)
+    return vals[0] if vals else default
+
+def _pct_identity(text):
+    return _find_all(r"(?:identity|identities|%\s*identity)\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)\s*%?",text,float)
+
+def _number_values(pattern,text):
+    return _find_all(pattern,text,float)
+
+def interpret_experiment_results(number, raw_text):
+    """Return grounded, experiment-aware observations and interpretation."""
+    text=(raw_text or "").strip()
+    result={"title":"Scientific interpretation","observations":[],"meaning":[],"limitations":[],"next_steps":[],"status":"limited"}
+    if not text:
+        result["observations"].append("No program output or external-tool result was supplied.")
+        result["meaning"].append("The engine needs the actual output to interpret this experiment. Run the code or paste the relevant results from the external tool.")
+        result["limitations"].append("No biological conclusion can be drawn without observations, parameters and the sequence/database context.")
+        return result
+
+    # 01 — sequence records and database metadata
+    if number==1:
+        lengths=_find_all(r"\bLength\s*[:=]\s*(\d+)",text,int)
+        mw=_find_all(r"\bMW\s*[:=]\s*([0-9.]+)",text,float)
+        pi=_find_all(r"\bpI\s*[:=]\s*([0-9.]+)",text,float)
+        accessions=re.findall(r"\b(?:[A-Z][0-9][A-Z0-9]{3,9}(?:\.\d+)?)\b",text)
+        if accessions: result["observations"].append("Accession-like identifiers detected: "+", ".join(dict.fromkeys(accessions[:8]))+".")
+        if lengths: result["observations"].append("Sequence length(s): "+", ".join(map(str,lengths))+" residues or nucleotides, according to the record type.")
+        if mw: result["observations"].append("Calculated molecular mass value(s): "+", ".join(f"{x:.1f}" for x in mw)+" Da (as reported by the program).")
+        if pi: result["observations"].append("Theoretical isoelectric point value(s): "+", ".join(f"{x:.2f}" for x in pi)+".")
+        if lengths: result["meaning"].append("Sequence length describes the number of symbols in the retrieved record; for a protein this is the number of amino-acid residues, not the number of atoms or nucleotides.")
+        if mw: result["meaning"].append("The molecular mass is a sequence-derived theoretical estimate. It does not account for post-translational modifications, bound ligands or experimental processing unless explicitly modelled.")
+        if pi: result["meaning"].append("Theoretical pI estimates the pH at which the unmodified polypeptide has approximately zero net charge. It is not a measured pI.")
+        if not (lengths or mw or pi or accessions): result["meaning"].append("The supplied output does not contain recognisable sequence metadata. Include the accession, organism, record length and any calculated protein properties.")
+        result["limitations"] += ["An accession should be recorded with its version when available; a gene/protein name alone may be ambiguous.","A retrieved record's annotation and sequence depend on the database release and record version."]
+        result["next_steps"].append("Compare the record description, accession, organism and sequence length with the source database entry.")
+
+    # 02 — Needleman–Wunsch global alignment
+    elif number==2:
+        score=_first(r"(?:optimal\s+)?(?:alignment\s+)?score\s*[:=]\s*(-?\d+(?:\.\d+)?)",text,float)
+        if score is not None: result["observations"].append(f"Reported global-alignment score: {score:g}.")
+        aligned=re.findall(r"^\s*([A-Z\-]{3,})\s*$",text,re.M)
+        if len(aligned)>=2:
+            a,b=aligned[-2:]; cols=min(len(a),len(b)); ident=sum(x==y and x!='-' for x,y in zip(a[:cols],b[:cols])); gaps=sum(x=='-' or y=='-' for x,y in zip(a[:cols],b[:cols]))
+            result["observations"].append(f"Two aligned strings were detected ({cols} columns); {ident} exact-match columns and {gaps} gap-containing columns.")
+        if score is not None: result["meaning"].append("Needleman–Wunsch optimises an end-to-end alignment under the specified match, mismatch and gap scores. The score is conditional on those parameters; it is not a probability or a direct measure of evolutionary distance.")
+        result["meaning"].append("A global alignment is most informative when the sequences are expected to be homologous across most or all of their lengths. Terminal gaps are part of the optimisation unless the implementation changes their treatment.")
+        result["limitations"].append("Different scoring parameters can change both the optimal score and the placement of gaps. Multiple alignments may tie for the same optimum.")
+        result["next_steps"].append("Change one scoring parameter at a time and compare the score, aligned strings, identity and gap placement.")
+
+    # 03 — Smith–Waterman and affine gaps
+    elif number==3:
+        rows=re.findall(r"open\s*=\s*(-?\d+(?:\.\d+)?)\s*,\s*extend\s*=\s*(-?\d+(?:\.\d+)?)\s*,\s*score\s*=\s*(-?\d+(?:\.\d+)?)",text,re.I)
+        if rows:
+            for go,ge,sc in rows: result["observations"].append(f"Local alignment setting: gap-open {float(go):g}, gap-extension {float(ge):g}, reported score {float(sc):g}.")
+            scores=[float(r[2]) for r in rows]
+            result["meaning"].append("These scores describe the best local matching region for each gap-cost setting. A higher score within this controlled comparison indicates a more favourable local alignment under that particular scoring scheme.")
+            if len(scores)>1: result["meaning"].append("Changes across settings show sensitivity to gap costs. The preferred setting should be judged using alignment length, biological plausibility and gap placement, not score alone.")
+        else: result["observations"].append("No recognised gap-open / gap-extension / score triplets were detected.")
+        result["limitations"].append("Affine gap cost is commonly calculated as gap-open + (k−1) × gap-extension for a gap of length k; confirm the convention used by the software.")
+        result["limitations"].append("A local alignment identifies a high-scoring subsequence pair and does not imply that the full sequences are homologous over their entire lengths.")
+        result["next_steps"].append("Record the aligned subsequences and their coordinates for each parameter set, then assess whether the same conserved region is retained.")
+
+    # 04 — substitution matrix comparison
+    elif number==4:
+        blocks=re.findall(r"(BLOSUM\d+|PAM\d+)\s+score\s+(-?\d+(?:\.\d+)?)\s+identity\s+([0-9.]+)\s+gaps\s+(\d+)",text,re.I)
+        for name,sc,ident,gaps in blocks: result["observations"].append(f"{name.upper()}: score {float(sc):g}; identity {float(ident):g}%; gap count {int(gaps)}.")
+        if blocks: result["meaning"].append("The matrices encode different empirical/evolutionary substitution models. They can favour different residue matches and gap placements, so an alignment can change when the matrix changes.")
+        else: result["observations"].append("No matrix/score/identity/gap summary in the expected format was detected. Paste the alignment summary if available.")
+        result["limitations"].append("Raw scores from BLOSUM62 and PAM250 are not directly comparable as though they shared a common scale. Compare alignment coverage, identity, gap pattern and biological context alongside the score.")
+        result["next_steps"].append("Check that both matrices were applied to the same sequences with identical gap penalties and alignment mode.")
+
+    # 05 — parameter grid, close vs divergent pairs
+    elif number==5:
+        labels=re.findall(r"(?:pair|set|case)\s*[:=]?\s*(close|divergent)",text,re.I)
+        matrices=re.findall(r"\b(BLOSUM\d+|PAM\d+)\b",text,re.I)
+        scores=_find_all(r"\bscore\s*[:=]?\s*(-?\d+(?:\.\d+)?)",text,float)
+        identities=_pct_identity(text)
+        gaps=_find_all(r"\bgaps?\s*[:=]?\s*(\d+)",text,int)
+        if labels: result["observations"].append("Pair categories represented: "+", ".join(labels)+".")
+        if matrices: result["observations"].append("Matrices tested: "+", ".join(dict.fromkeys(x.upper() for x in matrices))+".")
+        if scores: result["observations"].append(f"Detected {len(scores)} alignment score value(s); range {min(scores):g} to {max(scores):g}.")
+        if identities: result["observations"].append(f"Detected identity values ranging from {min(identities):g}% to {max(identities):g}%.")
+        if gaps: result["observations"].append(f"Detected gap counts ranging from {min(gaps)} to {max(gaps)}.")
+        result["meaning"].append("This experiment evaluates parameter sensitivity. Closely related sequences generally retain more readily detectable residue similarity than more divergent pairs, but the observed pattern must be assessed from the actual alignments and coverage.")
+        result["meaning"].append("A matrix designed for more divergent relationships may recover conservative substitutions differently from a matrix intended for close relationships. Gap penalties influence whether the alignment represents insertions/deletions or mismatched residues.")
+        result["limitations"].append("Do not infer that the parameter combination with the numerically highest raw score is biologically best across different matrices or sequence pairs.")
+        result["next_steps"].append("Summarise each pair separately and compare identity, aligned length, coverage and gaps within each fixed sequence-pair comparison.")
+
+    # 06 — BLASTp external output
+    elif number==6:
+        evalues=_find_all(r"\bE\s*[- ]?value\s*[:=]?\s*([0-9.eE+-]+)",text,float)
+        bits=_find_all(r"\bbit\s+score\s*[:=]?\s*([0-9.]+)",text,float)
+        ids=_pct_identity(text); covers=_find_all(r"(?:query\s+)?coverage\s*[:=]?\s*([0-9.]+)\s*%?",text,float)
+        if evalues: result["observations"].append("E-value(s): "+", ".join(f"{x:.3g}" for x in evalues[:10])+".")
+        if bits: result["observations"].append("Bit score(s): "+", ".join(f"{x:g}" for x in bits[:10])+".")
+        if ids: result["observations"].append("Percent identity value(s): "+", ".join(f"{x:g}%" for x in ids[:10])+".")
+        if covers: result["observations"].append("Query coverage value(s): "+", ".join(f"{x:g}%" for x in covers[:10])+".")
+        if evalues: result["meaning"].append("The E-value estimates the number of chance alignments with a score at least this good expected in a search of the specified size. Smaller values provide stronger evidence against a random match under the BLAST statistical model.")
+        if ids: result["meaning"].append("Percent identity is the proportion of identical residues in the aligned region; it must be interpreted together with query coverage and alignment length.")
+        if covers: result["meaning"].append("Query coverage indicates how much of the query participates in the alignment. High identity over a short region is not equivalent to high similarity across the complete query.")
+        if not (evalues or bits or ids or covers): result["meaning"].append("The pasted text does not contain recognisable BLAST statistics. Include E-value, bit score, percent identity, query cover, accession and organism from the hit table.")
+        result["limitations"].append("A significant BLAST match supports sequence similarity, but homology is an evolutionary relationship and is not expressed as a percentage.")
+        result["limitations"].append("E-values depend on database size and search settings. Record the database, program, date and parameters.")
+        result["next_steps"].append("Inspect the alignment, conserved motifs, query coverage and taxonomic context before assigning a functional annotation.")
+
+    # 07 — BLAST variants and six-frame translation
+    elif number==7:
+        frames=re.findall(r"^\s*([+-][123])\s*:\s*([A-Z*]+)\s*$",text,re.M)
+        if frames:
+            for label,aa in frames: result["observations"].append(f"Reading frame {label}: {len(aa)} translated amino-acid symbols; {aa.count('*')} stop codon(s) represented.")
+            result["meaning"].append("Six-frame translation examines three reading frames on each DNA strand. Candidate coding regions can be suggested by plausible open reading frames, but translation alone does not establish a gene or protein function.")
+        programs=[p for p in ["blastn","blastp","blastx","tblastn","tblastx","PSI-BLAST"] if re.search(r"\b"+re.escape(p)+r"\b",text,re.I)]
+        if programs: result["observations"].append("BLAST program names mentioned: "+", ".join(programs)+".")
+        result["meaning"].append("Program selection depends on query and database type: nucleotide-to-nucleotide, protein-to-protein, or translated searches address different biological questions.")
+        result["limitations"].append("The local translation exercise does not perform a database search. It cannot identify homologs or validate a coding region without external search and biological context.")
+        result["next_steps"].append("For a candidate ORF, record strand, frame, start/stop positions and genetic code, then search the translated product against a suitable protein database.")
+
+    # 08 — Clustal Omega MSA
+    elif number==8:
+        count=_first(r"Sequences\s*:\s*(\d+)",text,int); lengths=_find_all(r"length\s+(\d+)",text,int)
+        if count is not None: result["observations"].append(f"Number of input sequences reported: {count}.")
+        if lengths: result["observations"].append("Sequence lengths reported: "+", ".join(map(str,lengths))+" residues.")
+        if count is not None and lengths: result["meaning"].append("Unequal sequence lengths are expected for homologous proteins with insertions, deletions or different terminal boundaries. Multiple sequence alignment introduces gaps to place homologous positions into corresponding columns.")
+        result["meaning"].append("Conserved columns may indicate structural or functional constraints, whereas variable regions can reflect evolutionary divergence. Conservation alone does not prove a particular function.")
+        result["limitations"].append("The supplied starter output reports input record counts and lengths, not an actual Clustal Omega alignment. No conservation or guide-tree conclusion is justified until the alignment output is supplied.")
+        result["next_steps"].append("Paste the aligned FASTA or Clustal output and report the guide-tree/identity-matrix information to interpret conserved and variable regions.")
+
+    # 09 — MUSCLE and conservation
+    elif number==9:
+        count=_first(r"Sequences\s*:\s*(\d+)",text,int); alen=_first(r"Alignment\s+length\s*:\s*(\d+)",text,int)
+        conserved=re.findall(r"Fully\s+conserved\s+column\s*:\s*(\d+)\s+([A-Z])",text,re.I)
+        if count is not None: result["observations"].append(f"Alignment contains {count} sequence(s).")
+        if alen is not None: result["observations"].append(f"Alignment length: {alen} columns.")
+        if conserved: result["observations"].append(f"{len(conserved)} fully conserved column(s) were listed; positions include: "+", ".join(x[0]+":"+x[1] for x in conserved[:12])+".")
+        if conserved: result["meaning"].append("A fully conserved column contains the same residue in every sequence and no gap. Such positions may be subject to strong evolutionary constraint, although conservation does not independently establish biochemical function.")
+        result["meaning"].append("Comparing MUSCLE and Clustal Omega is useful because differences in gap placement or residue correspondence can affect downstream conservation and residue mapping.")
+        result["limitations"].append("The current starter script only reports fully conserved columns; it does not calculate a complete conservation score or compare two aligners unless both alignments are supplied.")
+        result["next_steps"].append("Check conserved positions against known functional motifs and document whether numbering refers to alignment columns or ungapped mature-protein residues.")
+
+    # 10 — HMMER / Pfam
+    elif number==10:
+        ev=_find_all(r"\bE[- ]?value\s*[:=]?\s*([0-9.eE+-]+)",text,float); scores=_find_all(r"\bscore\s*[:=]?\s*(-?[0-9.]+)",text,float)
+        coords=re.findall(r"\b(?:from|start)\s*[:=]?\s*(\d+)\s*(?:to|[-–])\s*(\d+)",text,re.I)
+        if ev: result["observations"].append("HMMER/Pfam E-value(s): "+", ".join(f"{x:.3g}" for x in ev[:10])+".")
+        if scores: result["observations"].append("Score value(s): "+", ".join(f"{x:g}" for x in scores[:10])+".")
+        if coords: result["observations"].append("Detected domain/sequence coordinate interval(s): "+", ".join(a+"–"+b for a,b in coords[:10])+".")
+        result["meaning"].append("A profile HMM captures position-specific residue and gap patterns across a protein family. A statistically strong match can support family or domain membership, particularly when the aligned region and coverage are biologically plausible.")
+        result["limitations"].append("A domain-level match may cover only part of a protein. Distinguish full-sequence E-values from conditional/domain E-values and inspect alignment coordinates and coverage.")
+        result["next_steps"].append("Paste the HMMER --tblout/domtblout or Pfam/InterPro result, including model name, score, E-value, coordinates and database release.")
+
+    # 11 — COI phylogeny
+    elif number==11:
+        taxa=_first(r"Taxa\s*:\s*(\d+)",text,int); lengths=_find_all(r"(\d+)\s*nt",text,int)
+        if taxa is not None: result["observations"].append(f"Number of taxa/records reported: {taxa}.")
+        if lengths: result["observations"].append("COI sequence lengths reported (nt): "+", ".join(map(str,lengths))+".")
+        div=_find_all(r"length\s+divisible\s+by\s+3\s*:\s*(True|False)",text,str)
+        if div: result["observations"].append("Reading-frame divisibility checks: "+", ".join(div)+".")
+        result["meaning"].append("COI is a mitochondrial protein-coding marker widely used in animal identification. Sequence differences can provide phylogenetic signal, but the inferred relationships depend on taxon sampling, alignment, substitution model and tree-building method.")
+        result["limitations"].append("The supplied starter script checks sequence counts and lengths only; it does not infer a phylogenetic tree or establish species relationships.")
+        result["limitations"].append("Ensure sequences are genuine COI orthologues, use the appropriate mitochondrial genetic code and avoid mixing partial/non-overlapping regions without careful alignment.")
+        result["next_steps"].append("Paste a Newick tree or MEGA output with method, model and branch lengths to interpret clades and evolutionary distances.")
+
+    # 12 — bootstrap and tree visualization
+    elif number==12:
+        reps=_find_all(r"replicate\s+(\d+)",text,int)
+        supports=_find_all(r"(?:bootstrap|support)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?",text,float)
+        if not supports:
+            supports=_find_all(r"\)(\d{1,3}(?:\.\d+)?)\s*:",text,float)
+        if reps: result["observations"].append(f"{len(reps)} bootstrap-style resampled alignment(s) were printed; replicate labels range from {min(reps)} to {max(reps)}.")
+        if supports: result["observations"].append("Tree support value(s): "+", ".join(f"{x:g}%" for x in supports[:15])+".")
+        result["meaning"].append("Bootstrap support measures how frequently a clade is recovered across resampled datasets under the specified pipeline. Higher values indicate greater resampling stability, not a direct probability that the clade is true.")
+        result["limitations"].append("The included code demonstrates column resampling only; it does not infer trees for the replicates or calculate clade support. Five demonstration replicates are not adequate for a formal phylogenetic analysis.")
+        result["next_steps"].append("Use a suitable number of bootstrap replicates in a phylogenetic program and interpret support together with branch lengths, model choice and taxon sampling.")
+
+    # 13 — translation, AlphaFold confidence and structural comparison
+    elif number==13:
+        plen=_first(r"Length\s*[:=]\s*(\d+)",text,int); protein=re.search(r"Translated\s+protein\s*:\s*([A-Z*]+)",text,re.I)
+        plddt=_find_all(r"pLDDT\s*[:=]?\s*([0-9.]+)",text,float); pae=_find_all(r"PAE\s*[:=]?\s*([0-9.]+)",text,float); rmsd=_find_all(r"RMSD\s*[:=]?\s*([0-9.]+)",text,float)
+        if protein: result["observations"].append(f"Translated protein sequence detected ({len(protein.group(1))} amino-acid symbols): {protein.group(1)[:70]}"+("…" if len(protein.group(1))>70 else ""))
+        if plen is not None: result["observations"].append(f"Reported translated protein length: {plen} residues.")
+        if plddt: result["observations"].append("pLDDT value(s): "+", ".join(f"{x:g}" for x in plddt[:10])+".")
+        if pae: result["observations"].append("PAE value(s): "+", ".join(f"{x:g}" for x in pae[:10])+".")
+        if rmsd: result["observations"].append("RMSD value(s): "+", ".join(f"{x:g} Å" for x in rmsd[:10])+".")
+        result["meaning"].append("Translation converts coding-strand codons into an amino-acid sequence under a selected genetic code. The result is a sequence prediction step, not a structure determination.")
+        if plddt: result["meaning"].append("pLDDT is a local confidence estimate; higher values generally indicate greater confidence in local structure. It is not a direct measure of experimental accuracy.")
+        if pae: result["meaning"].append("PAE describes uncertainty in the relative placement of residue pairs or structural regions; larger values indicate less certain relative positioning.")
+        if rmsd: result["meaning"].append("RMSD quantifies coordinate differences after the stated structural superposition. It depends on atom selection, alignment method, structural coverage and flexibility.")
+        result["limitations"].append("A short translated practice fragment is not necessarily a complete protein and cannot be treated as a full-length structure prediction input without validation.")
+        result["limitations"].append("Predicted structures, confidence metrics and RMSD comparisons should be reported with model version, experimental reference, residue/atom selection and alignment coverage.")
+        result["next_steps"].append("Paste AlphaFold confidence summaries and the PyMOL alignment/RMSD output, specifying the PDB reference and atom selection.")
+
+    else:
+        result["meaning"].append("No experiment-specific interpretation profile is configured for this session.")
+
+    result["status"]="interpretable" if result["observations"] and not (len(result["observations"])==1 and "No program output" in result["observations"][0]) else "limited"
+    return result
+
+def render_scientific_interpretation(number, raw_text, key_suffix="main"):
+    report=interpret_experiment_results(number,raw_text)
+    st.markdown("### 🧬 Scientific interpretation of your results")
+    if report["status"]=="interpretable":
+        st.success("Results detected. The interpretation below is based on the values present in your submitted output.")
+    else:
+        st.info("A complete interpretation is not yet possible. See what information is missing below.")
+    with st.container(border=True):
+        st.markdown("#### 1 · What was observed")
+        for item in report["observations"]: st.markdown(f"- {item}")
+        st.markdown("#### 2 · Scientific meaning")
+        for item in report["meaning"]: st.markdown(f"- {item}")
+        st.markdown("#### 3 · Interpretation caveats")
+        for item in report["limitations"]: st.markdown(f"- {item}")
+        st.markdown("#### 4 · What to examine next")
+        for item in report["next_steps"]: st.markdown(f"- {item}")
+    st.caption("Teaching aid: interpretations are conditional on the supplied output and stated parameters. Verify database records, software settings and biological context before making a research conclusion.")
+    return report
 
 def make_report(exp, student, sid, date, answers):
     lines=[f"# 25BT2210 Virtual Lab Record — Experiment {exp['number']:02d}",f"**Title:** {exp['title']}",f"**Student:** {student or 'Not entered'}  ",f"**Student ID:** {sid or 'Not entered'}  ",f"**Date:** {date}", "", "## Aim",exp["aim"],"","## Procedure"]
@@ -117,7 +857,7 @@ elif page.startswith("🧪 "):
     n=exp["number"]
     st.markdown(f"""<div class="hero"><div class="eyebrow">Session {n:02d} · 25BT2210 · Virtual practical</div><h1>{exp['title']}</h1><p>{exp['aim']}</p></div>""",unsafe_allow_html=True)
     st.markdown(" ".join(f'<span class="tag">{x}</span>' for x in exp["materials"].split(";")),unsafe_allow_html=True)
-    tabs=st.tabs(["📖 Concept & Aim","🧭 Procedure","💻 Code Lab","🧪 Results & Notebook","🎓 Viva & Review"])
+    tabs=st.tabs(["📖 Concept & Aim","🧭 Procedure","💻 Code Lab","🧪 Results & Notebook","⚖️ Compare Alignments","🎓 Viva & Review"])
     with tabs[0]:
         a,b=st.columns([1.15,1])
         with a:
@@ -129,6 +869,14 @@ elif page.startswith("🧪 "):
             st.markdown(f'<div class="panel">{exp["theory"]}</div>',unsafe_allow_html=True)
         st.markdown("### Practical context")
         st.info(exp["notes"])
+        htitle,hbody=HISTORY[n]
+        with st.popover("🕰️ Historical milestone"):
+            st.markdown(f"**{htitle}**")
+            st.write(hbody)
+        with st.popover("😄 Random science joke"):
+            st.markdown(f'<div class="joke-card">{random.choice(JOKES)}</div>',unsafe_allow_html=True)
+            if st.button("Tell me another one",key=f"joke_again_{n}"):
+                st.rerun()
         st.markdown("### Pre-lab questions")
         for i,q in enumerate(exp["prelab"],1):
             st.markdown(f"**{i}. {q}**")
@@ -146,6 +894,8 @@ elif page.startswith("🧪 "):
         12:[("FigTree","https://github.com/rambaut/figtree"),("iTOL","https://itol.embl.de/")],
         13:[("AlphaFold Server","https://alphafoldserver.com/"),("PyMOL","https://pymol.org/"),("PDB","https://www.rcsb.org/")]}
         for label,url in resource_map.get(n,[]): st.markdown(f"- [{label}]({url})")
+        if n==1:
+            render_experiment1_foundations()
     with tabs[2]:
         st.markdown("### Editable programming workspace")
         st.caption("Start with the workbook-aligned example, then modify the sequence, scoring parameters, data or analysis as instructed.")
@@ -154,6 +904,7 @@ elif page.startswith("🧪 "):
         left,right=st.columns([1.4,1])
         with left:
             st.text_area("Python editor — edit this code",key=code_key,height=420)
+            show_code_explanation(st.session_state[code_key])
             run=st.button("▶ Run my code",key=f"run_{n}")
         with right:
             st.markdown("#### Coding challenges")
@@ -183,8 +934,18 @@ elif page.startswith("🧪 "):
                 st.error(f"{type(exc).__name__}: {exc}")
         if f"output_{n}" in st.session_state:
             with st.expander("Latest program output",expanded=False): st.code(st.session_state[f"output_{n}"],language="text")
+            show_result_visuals(st.session_state[f"output_{n}"])
+            st.session_state[f"interpretation_report_{n}"]=render_scientific_interpretation(n,st.session_state[f"output_{n}"],"code")
     with tabs[3]:
         st.markdown("### Digital laboratory record")
+        st.markdown("### 🔬 Interpret your actual experimental output")
+        st.write("For Python exercises, the latest run output is loaded automatically. For BLAST, Clustal Omega, HMMER, MEGA, AlphaFold or PyMOL activities, paste the relevant external-tool output below.")
+        default_result=st.session_state.get(f"output_{n}","")
+        pasted=st.text_area("Program output / external-tool results",value=default_result,key=f"interpret_input_{n}",height=180,placeholder="Paste actual scores, alignments, E-values, sequence statistics, tree output or structural metrics...")
+        if st.button("🧬 Interpret these results",key=f"interpret_button_{n}",type="primary"):
+            st.session_state[f"interpreted_text_{n}"]=pasted
+        if f"interpreted_text_{n}" in st.session_state:
+            st.session_state[f"interpretation_report_{n}"]=render_scientific_interpretation(n,st.session_state[f"interpreted_text_{n}"],"record")
         st.caption("Enter your own observations. The app does not invent experimental results.")
         with st.form(f"record_{n}"):
             student=st.text_input("Student name",key=f"student_{n}")
@@ -204,19 +965,75 @@ elif page.startswith("🧪 "):
         if data:
             report=make_report(exp,data.get("student"),data.get("sid"),data.get("date"),{"prelab":data.get("prelab"),"analysis":data.get("analysis"),"conclusion":data.get("conclusion"),"postlab":data.get("postlab"),"code":data.get("code")})
             report += "\n## Data and results\n"+data.get("results","")
+            if st.session_state.get(f"interpreted_text_{n}"):
+                report += "\n\n## Program / external-tool output interpreted\n```text\n"+st.session_state[f"interpreted_text_{n}"]+"\n```\n"
+            interp=st.session_state.get(f"interpretation_report_{n}")
+            if interp:
+                report += "\n## Scientific interpretation\n"
+                for section,key in [("Observed results","observations"),("Scientific meaning","meaning"),("Limitations","limitations"),("Recommended next steps","next_steps")]:
+                    report += "\n### "+section+"\n"+"\n".join("- "+x for x in interp.get(key,[]))+"\n"
             st.download_button("⬇ Download experiment record (.md)",report,file_name=f"25BT2210_Exp{n:02d}_LabRecord.md",mime="text/markdown")
             st.markdown("#### Saved record preview")
             st.markdown(report[:5000])
         else:
             st.info("Complete the record and click Save. Session data is not a permanent student account or cloud database.")
     with tabs[4]:
-        st.markdown("### Sample viva questions")
-        for i,q in enumerate(exp["viva"],1):
-            with st.expander(f"Viva {i:02d} · {q}"):
-                st.text_area("Your answer",key=f"viva_{n}_{i}",height=80,placeholder="Explain in your own words...")
+        if n in (2,3,4,5):
+            render_alignment_comparison(n)
+        else:
+            st.info("The interactive parameter-comparison workspace is designed for Experiments 02–05, which focus on pairwise alignment algorithms, substitution matrices and gap penalties.")
+            st.markdown("For this experiment, use the Results & Notebook tab to compare actual outputs and document the biological interpretation.")
+    with tabs[5]:
+        st.markdown("### 🎯 Viva challenge — 10 multiple-choice questions")
+        st.write("Choose one answer for each question. Each question has six options. Submit to see your marks, correct answers and encouragement.")
+        from lab_content import MCQ_ANSWERS
+        questions=exp["viva"]+exp["prelab"]
+        correct_answers=MCQ_ANSWERS[n]
+        result_key=f"quiz_result_{n}"
+        option_map={}
+        for qi,question in enumerate(questions):
+            correct=correct_answers[qi]
+            distractors=[v for j,v in enumerate(correct_answers) if j!=qi]
+            rng=random.Random(2500+n*100+qi)
+            rng.shuffle(distractors)
+            opts=[correct]+distractors[:5]
+            rng.shuffle(opts)
+            option_map[qi]=(opts,correct)
+            st.markdown(f'<div class="quiz-card"><b>Question {qi+1:02d} of 10</b><br>{question}</div>',unsafe_allow_html=True)
+            st.radio("Choose one answer",opts,key=f"mcq_{n}_{qi}",index=None,label_visibility="collapsed")
+        c1,c2=st.columns(2)
+        submit=c1.button("📝 Submit and calculate marks",key=f"submit_mcq_{n}",type="primary",use_container_width=True)
+        retry=c2.button("🔄 Try again",key=f"retry_mcq_{n}",use_container_width=True)
+        if retry:
+            for qi in range(10):st.session_state.pop(f"mcq_{n}_{qi}",None)
+            st.session_state.pop(result_key,None)
+            st.rerun()
+        if submit:
+            missing=[i+1 for i in range(10) if st.session_state.get(f"mcq_{n}_{i}") is None]
+            if missing:st.warning("Please answer all questions before submitting. Unanswered: "+", ".join(map(str,missing)))
+            else:st.session_state[result_key]=sum(st.session_state[f"mcq_{n}_{i}"]==option_map[i][1] for i in range(10))
+        if result_key in st.session_state:
+            score=st.session_state[result_key]
+            a,b,c=st.columns(3)
+            a.metric("Marks secured",f"{score}/10")
+            b.metric("Percentage",f"{score*10}%")
+            c.metric("Correct",score)
+            st.progress(score/10)
+            if score==10:st.success("Perfect score! Your neurons are doing a double-helix victory dance. Even DNA polymerase is impressed! 🧬🏆")
+            elif score>=8:st.success("Excellent work! You are sequencing your way to success. Keep that momentum going!")
+            elif score>=5:st.info("Good progress! Review the explanations and have another go. Learning is iterative, just like some alignment algorithms.")
+            else:st.warning("Every expert starts somewhere. Even BLAST needs a database to find its match. Review the answers and try again!")
+            st.markdown("### Answer review")
+            for qi,q in enumerate(questions):
+                chosen=st.session_state.get(f"mcq_{n}_{qi}")
+                correct=option_map[qi][1]
+                st.markdown(f"**{qi+1}. {'✓ Correct · +1 mark' if chosen==correct else '✗ Incorrect · 0 marks'}**")
+                st.write(q)
+                st.markdown(f"**Correct answer:** {correct}")
+                if chosen!=correct:st.caption(f"Your answer: {chosen}")
         st.markdown("### Post-lab / extension questions")
-        for i,q in enumerate(exp["postlab"],1): st.markdown(f"**{i}.** {q}")
+        for i,q in enumerate(exp["postlab"],1):st.markdown(f"**{i}.** {q}")
         st.markdown("### Self-review checklist")
-        for item in ["I can explain the objective and underlying principle.","I completed the practical procedure and recorded parameters.","I modified and ran the code or completed the external tool activity.","I interpreted the results without overstating the evidence.","I can answer the viva questions."]:
+        for item in ["I can explain the objective and underlying principle.","I completed the practical procedure and recorded parameters.","I modified and ran the code or completed the external tool activity.","I interpreted the results without overstating the evidence.","I can explain why each MCQ answer is correct."]:
             st.checkbox(item,key=f"check_{n}_{item[:8]}")
-        st.caption("Use the workbook's evaluator section and viva-voce process for formal assessment.")
+        st.caption("This is formative self-assessment. Use the workbook's evaluator section and viva-voce process for formal assessment.")
