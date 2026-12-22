@@ -112,3 +112,31 @@ The additions are implemented in the existing `app.py`; no new runtime dependenc
 ## Teaching approach and student level
 
 The interface is designed for second-year B.Tech Biotechnology undergraduates who may have limited prior exposure to molecular biology, Linux or programming. Experiment 1 begins with plain-language explanations of DNA, genes, proteins, sequences, databases, files, programming and Linux before moving into practical exercises. Students are encouraged to copy, run, change and rerun examples. The application uses a full-width layout, colourful learning cards and clear beginner-oriented instructions.
+
+
+## Deployment fix: duplicate checklist widget keys
+
+The self-review checklist now assigns each checkbox a stable key based on the experiment number and checklist position (`self_review_<experiment>_<index>`). This prevents collisions when checklist labels share the same first characters and keeps each experiment's checklist state separate.
+
+
+## Final presentation update: four-option viva and playful visual learning
+
+- Every experiment's viva challenge contains 10 MCQs with exactly four answer choices.
+- Students receive marks out of 10, percentage, correct-answer count, feedback and an answer-by-answer review.
+- The quiz includes retry support, encouraging feedback and a rotating science joke.
+- A lightweight inline SVG DNA mascot and colourful quiz cards provide cartoon-style visual interest without adding image dependencies or external assets.
+- The existing experiment navigation, content modules, application structure and scientific practicals are retained.
+
+
+## Bioinformatics Game Zone
+
+The sidebar includes a dedicated **Game Zone** with six interactive, beginner-friendly activities:
+
+- **Genome Treasure Hunt:** a five-stage clue-based mission covering FASTA headers, Linux file reading, start codons, mRNA and translation.
+- **DNA Detective:** calculate sequence length and GC content and inspect a start-codon motif.
+- **Codon Decoder:** decode selected mRNA codons using the standard genetic code.
+- **Motif Hunter:** locate exact sequence motifs using 1-based coordinates.
+- **Alignment Arena:** calculate a simple match/mismatch score for a pre-aligned pair.
+- **Linux Escape Room:** practise safe virtual-terminal commands on the included teaching FASTA file.
+
+Challenges provide hints and immediate explanations. XP and badges are held in the active Streamlit session only; this release does not implement permanent accounts, cross-device progress or a leaderboard. The game activities are teaching exercises and should not be interpreted as substitutes for full biological analyses.

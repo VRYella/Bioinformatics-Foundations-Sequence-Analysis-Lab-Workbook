@@ -56,6 +56,16 @@ pre,code,[data-testid="stCode"]{font-family:'IBM Plex Mono',monospace!important}
 .quiz-card{background:linear-gradient(120deg,#eff6ff,#f5f3ff);border:1px solid #c7d2fe;border-radius:16px;padding:1rem;margin:.55rem 0}
 .joke-card{background:linear-gradient(120deg,#fff7ed,#fdf2f8);border:1px solid #fed7aa;border-radius:16px;padding:1rem}
 
+
+.quiz-hero{display:flex;align-items:center;gap:1.25rem;background:linear-gradient(115deg,#fdf4ff,#eff6ff 55%,#ecfeff);border:1px solid #c4b5fd;border-radius:22px;padding:1.1rem 1.35rem;margin:.5rem 0 1.1rem;box-shadow:0 8px 24px #4338ca10}
+.quiz-hero h3{margin:.1rem 0 .25rem;color:#312e81}
+.quiz-hero p{margin:.15rem 0;color:#475569}
+.quiz-mascot{width:150px;min-width:110px;display:flex;align-items:center;justify-content:center}
+.quiz-mascot svg{width:100%;max-width:145px;height:auto}
+.quiz-card{background:linear-gradient(110deg,#fff,#f5f3ff);border:1px solid #c4b5fd;border-left:5px solid #8b5cf6;border-radius:16px;padding:1rem 1.15rem;margin:1rem 0 .35rem;box-shadow:0 5px 18px #312e8110}
+.quiz-number{font-size:.72rem;letter-spacing:.12em;font-weight:800;color:#7c3aed;margin-bottom:.4rem}
+.quiz-card b{font-size:1.03rem;color:#172554;line-height:1.55}
+.joke-card{background:linear-gradient(100deg,#fff7ed,#fef3c7);border:1px solid #fcd34d;border-radius:15px;padding:.9rem 1rem;color:#78350f;margin-top:1rem}
 </style>
 """, unsafe_allow_html=True)
 
@@ -808,10 +818,221 @@ def make_report(exp, student, sid, date, answers):
     lines += ["","## Code submitted","```python",answers.get("code",""),"```",""]
     return "\n".join(lines)
 
+
+# ---------------- Bioinformatics Game Zone ----------------
+def _award_game_points(game_key, points, badge=None):
+    """Award a game once per completed challenge in the current browser session."""
+    awards = st.session_state.setdefault("game_awards", {})
+    if game_key not in awards:
+        awards[game_key] = {"points": points, "badge": badge}
+        st.session_state["game_xp"] = st.session_state.get("game_xp", 0) + points
+        if badge:
+            st.session_state.setdefault("game_badges", [])
+            if badge not in st.session_state["game_badges"]:
+                st.session_state["game_badges"].append(badge)
+        return True
+    return False
+
+
+def render_game_zone():
+    st.markdown("""
+    <div class="hero">
+      <div class="eyebrow">PLAY · EXPLORE · DISCOVER · 25BT2210</div>
+      <h1>🕹️ Bioinformatics Game Zone</h1>
+      <p>Turn sequence analysis into a series of missions. Solve clues, decode DNA, hunt motifs and escape the virtual lab. Every challenge teaches a real bioinformatics concept.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    xp = st.session_state.get("game_xp", 0)
+    badges = st.session_state.get("game_badges", [])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("⭐ Experience points", xp)
+    c2.metric("🏅 Badges earned", len(badges))
+    c3.metric("🎯 Missions completed", len(st.session_state.get("game_awards", {})))
+    st.progress(min(xp / 250, 1.0), text=f"Explorer progress · {xp}/250 XP")
+    st.caption("Progress and rewards are stored in the current Streamlit session. They are not a permanent student account or institution-wide leaderboard.")
+
+    st.markdown("""
+    <div class="quiz-hero">
+      <div class="quiz-mascot">
+        <svg viewBox="0 0 180 130" role="img" aria-label="Friendly DNA game mascot">
+          <path d="M42 12 C120 35 120 95 42 118 M42 12 C-2 40 -2 90 42 118" fill="none" stroke="#7c3aed" stroke-width="8" stroke-linecap="round"/>
+          <path d="M22 25 L62 25 M10 48 L74 48 M10 78 L74 78 M22 105 L62 105" stroke="#06b6d4" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="112" cy="55" r="32" fill="#fde68a" stroke="#f59e0b" stroke-width="3"/>
+          <circle cx="101" cy="50" r="3.5" fill="#1e293b"/><circle cx="123" cy="50" r="3.5" fill="#1e293b"/>
+          <path d="M104 65 Q112 73 121 65" fill="none" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+          <path d="M142 17 l5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5z" fill="#fbbf24"/>
+        </svg>
+      </div>
+      <div><div class="eyebrow" style="color:#6d28d9">Your mission starts here</div>
+      <h3>Welcome, Sequence Explorer! 🚀</h3>
+      <p>Choose a mission below. Read the clue, make a prediction, test it and learn why the answer works. Hints are always available.</p></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    games = st.tabs(["🗺️ Genome Treasure Hunt", "🧬 DNA Detective", "🔐 Codon Decoder", "🎯 Motif Hunter", "⚔️ Alignment Arena", "💻 Linux Escape Room"])
+
+    # 1. Treasure hunt: staged, answer-checked progression.
+    with games[0]:
+        st.markdown("### 🗺️ The Missing Genome: a five-stage treasure hunt")
+        st.write("A teaching dataset has gone missing from the virtual lab. Follow the clues to recover the sequence, inspect it and identify its biological message.")
+        missions = [
+            ("Stage 1 · Find the file", "The sequence is stored in a FASTA file. Which character normally begins a FASTA header?", [">", "#", "@", "&"], ">", "A FASTA header begins with the greater-than symbol (>)."),
+            ("Stage 2 · Read the sequence", "A DNA sequence contains A, T, G and C. Which tool is commonly used to display a text file in a Linux terminal?", ["cat", "mkdir", "pwd", "touch"], "cat", "The cat command prints the contents of a text file."),
+            ("Stage 3 · Find the start", "Which DNA triplet is the usual start codon in the standard genetic code?", ["ATG", "TAA", "TAG", "TGA"], "ATG", "ATG encodes methionine and commonly marks translation initiation."),
+            ("Stage 4 · Decode the message", "The coding-strand DNA triplet is ATG. What mRNA codon corresponds to it?", ["AUG", "UAC", "ATG", "TAC"], "AUG", "The coding DNA strand has the same sequence as mRNA except T is replaced by U."),
+            ("Stage 5 · Claim the treasure", "Which process uses an mRNA sequence to assemble an amino-acid chain?", ["Translation", "Replication", "Transcription", "Splicing"], "Translation", "Translation reads mRNA codons to synthesize a polypeptide.")
+        ]
+        stage = st.session_state.get("treasure_stage", 0)
+        st.progress(stage / len(missions), text=f"Treasure route · {stage}/{len(missions)} stages cleared")
+        if stage < len(missions):
+            heading, question, options, answer, explanation = missions[stage]
+            st.markdown(f'<div class="quiz-card"><div class="quiz-number">{heading.upper()}</div><b>{question}</b></div>', unsafe_allow_html=True)
+            choice = st.radio("Choose your answer", options, key=f"treasure_choice_{stage}", index=None)
+            with st.expander("💡 Need a clue?"):
+                st.info(["Look at the first character of a FASTA record.", "Think of the simplest command that prints file contents.", "Think of the codon that commonly starts protein translation.", "Remember that RNA uses uracil (U), not thymine (T).", "This process happens at the ribosome."][stage])
+            if st.button("Unlock next clue 🔓", key=f"treasure_submit_{stage}", type="primary"):
+                if choice == answer:
+                    st.success("Correct! " + explanation)
+                    st.session_state["treasure_stage"] = stage + 1
+                    if stage == len(missions) - 1:
+                        _award_game_points("treasure_hunt", 50, "🗺️ Genome Treasure Hunter")
+                        st.balloons()
+                    st.rerun()
+                else:
+                    st.error("Not quite. Revisit the clue and try again — every good explorer checks the evidence.")
+        else:
+            st.success("🏆 Treasure recovered! You completed all five stages.")
+            st.info("You followed a workflow from file format to sequence interpretation, linking Linux, DNA, RNA and protein synthesis.")
+            st.button("Restart treasure hunt ↻", key="treasure_restart", on_click=lambda: st.session_state.update({"treasure_stage": 0}))
+            st.caption("Reward: 50 XP · Badge: Genome Treasure Hunter")
+
+    # 2. DNA Detective: sequence properties with transparent calculations.
+    with games[1]:
+        st.markdown("### 🧬 DNA Detective: crack the sequence")
+        seq = "ATGCGTACGTTAGCGCATTA"
+        st.markdown(f'<div class="terminal-hint">CASE FILE 07 · DNA sequence<br><span style="font-size:1.1rem;letter-spacing:.12em">{seq}</span></div>', unsafe_allow_html=True)
+        st.write("A mystery DNA fragment has been recovered. Use the sequence evidence to answer the case questions.")
+        detective_q = st.radio("Clue 1 · How many nucleotides are in this sequence?", ["18", "19", "20", "21"], key="detective_length", index=None)
+        detective_gc = st.radio("Clue 2 · What is its GC content, rounded to the nearest whole percent?", ["40%", "45%", "50%", "55%"], key="detective_gc", index=None)
+        detective_motif = st.radio("Clue 3 · Does the sequence contain the start-codon motif ATG?", ["Yes", "No"], key="detective_motif", index=None)
+        if st.button("Submit detective report 🕵️", key="detective_submit", type="primary"):
+            length_ok = detective_q == str(len(seq))
+            gc = round(100 * (seq.count("G") + seq.count("C")) / len(seq))
+            gc_ok = detective_gc == f"{gc}%"
+            motif_ok = detective_motif == ("Yes" if "ATG" in seq else "No")
+            score = sum([length_ok, gc_ok, motif_ok])
+            st.session_state["detective_last_score"] = score
+            st.markdown(f"**Case score: {score}/3**")
+            st.write(f"Evidence: length = {len(seq)} nt; G+C = {seq.count('G') + seq.count('C')}; GC content = {gc}%; ATG present = {'yes' if 'ATG' in seq else 'no'}.")
+            if score == 3:
+                if _award_game_points("dna_detective", 30, "🕵️ DNA Detective"):
+                    st.balloons()
+                st.success("Case solved! +30 XP. Your observations match the sequence.")
+            else:
+                st.info("Use the evidence above to identify which clue needs another look. You can submit again.")
+        st.caption("GC content = 100 × (number of G + number of C) / sequence length.")
+
+    # 3. Codon decoder: biologically grounded, using standard genetic code.
+    with games[2]:
+        st.markdown("### 🔐 Codon Decoder: translate the secret message")
+        st.write("A messenger RNA fragment has arrived. Decode each codon using the standard genetic code.")
+        codon_options = {"AUG": "Methionine (Met)", "UUU": "Phenylalanine (Phe)", "GGC": "Glycine (Gly)", "UAA": "Stop"}
+        codon = st.selectbox("Choose the codon to decode", list(codon_options), key="decoder_codon")
+        guess = st.radio("Which result is correct?", ["Methionine (Met)", "Phenylalanine (Phe)", "Glycine (Gly)", "Stop"], key="decoder_guess", index=None)
+        if st.button("Decode codon", key="decoder_submit", type="primary"):
+            if guess == codon_options[codon]:
+                if _award_game_points("codon_decoder_" + codon, 10, "🔐 Codon Cracker"):
+                    st.success("Correct decoding! +10 XP.")
+                else:
+                    st.success("Correct! This codon challenge has already been credited.")
+                st.info(f"{codon} → {codon_options[codon]}.")
+            else:
+                st.error(f"Not quite. {codon} corresponds to {codon_options[codon]} in the standard genetic code.")
+
+    # 4. Motif hunter: find a short motif in a fixed sequence.
+    with games[3]:
+        st.markdown("### 🎯 Motif Hunter: find the pattern")
+        motif_seq = "ATGACCGTATGAAATAGCCCATGTTT"
+        st.markdown(f'<div class="terminal-hint">TARGET SEQUENCE<br><span style="letter-spacing:.1em">{motif_seq}</span></div>', unsafe_allow_html=True)
+        motif = st.selectbox("Select the motif to search for", ["ATG", "TAA", "GGG", "CCCC"], key="motif_target")
+        expected = [m.start() + 1 for m in re.finditer(f"(?={motif})", motif_seq)]
+        st.write("Positions are reported using 1-based coordinates.")
+        guess = st.text_input("Enter start positions separated by commas (example: 1, 8, 14)", key="motif_positions")
+        with st.expander("💡 Hint"):
+            st.write("Move along the sequence one nucleotide at a time. Overlapping motif matches should also be counted.")
+        if st.button("Check motif locations", key="motif_submit", type="primary"):
+            try:
+                observed = [int(x.strip()) for x in guess.split(",") if x.strip()]
+            except ValueError:
+                observed = []
+            if observed == expected:
+                if _award_game_points("motif_hunter_" + motif, 15, "🎯 Motif Hunter"):
+                    st.balloons()
+                st.success(f"Perfect! {motif} occurs at positions {expected}. +15 XP.")
+            else:
+                st.error(f"Check again. The correct 1-based start positions are {expected or 'no matches'}.")
+        st.caption("This is a simple exact-match scan. Real motif discovery may use position-specific scoring matrices and statistical backgrounds.")
+
+    # 5. Alignment arena: transparent ungapped scoring exercise.
+    with games[4]:
+        st.markdown("### ⚔️ Alignment Arena: choose the better match")
+        st.write("Compare two equal-length, pre-aligned DNA sequences. This mini-game uses a simple match/mismatch score and does not introduce gaps.")
+        aseq, bseq = "ATGCCGTA", "ATGTCGTA"
+        st.code(f"Sequence A  {aseq}\nSequence B  {bseq}", language="text")
+        matches = sum(a == b for a, b in zip(aseq, bseq))
+        mismatches = len(aseq) - matches
+        score = st.radio("With +1 for a match and −1 for a mismatch, what is the alignment score?", ["4", "5", "6", "7"], key="arena_score", index=None)
+        if st.button("Judge this alignment ⚖️", key="arena_submit", type="primary"):
+            if score == str(matches - mismatches):
+                if _award_game_points("alignment_arena", 20, "⚔️ Alignment Strategist"):
+                    st.success("Correct score! +20 XP.")
+                else:
+                    st.success("Correct — this challenge is already credited.")
+                st.write(f"{matches} matches − {mismatches} mismatches = {matches - mismatches}.")
+            else:
+                st.error(f"Not quite. Count the matching and mismatching columns: {matches} matches and {mismatches} mismatches.")
+        st.caption("A full pairwise alignment algorithm also considers gap placement and penalties; this activity isolates the scoring concept.")
+
+    # 6. Linux escape room: use the existing safe virtual shell.
+    with games[5]:
+        st.markdown("### 💻 Linux Escape Room: get the sequence out!")
+        st.write("You are locked in the virtual data room. Use the classroom terminal commands to inspect the FASTA file and reveal the number of lines in it.")
+        init_virtual_shell()
+        st.markdown('<div class="terminal-hint">MISSION: determine the line count in HBB_HUMAN.fasta<br>Suggested command: wc -l HBB_HUMAN.fasta</div>', unsafe_allow_html=True)
+        command = st.text_input("Enter a Linux command", key="escape_command", placeholder="e.g., wc -l HBB_HUMAN.fasta")
+        if st.button("Run escape command ▶", key="escape_run", type="primary"):
+            result = virtual_linux_command(command)
+            st.session_state["escape_result"] = result
+            st.session_state["escape_command_ok"] = command.strip() == "wc -l HBB_HUMAN.fasta" and result.strip() == "2"
+        if "escape_result" in st.session_state:
+            st.code(st.session_state["escape_result"], language="text")
+            if st.session_state.get("escape_command_ok"):
+                if _award_game_points("linux_escape", 25, "💻 Terminal Escape Artist"):
+                    st.balloons()
+                st.success("You escaped! +25 XP. You used a command to inspect a biological data file.")
+            else:
+                st.info("Try the suggested command. The expected result is the number of lines in the FASTA file.")
+        with st.expander("🧰 Command cheat sheet"):
+            st.markdown("- `pwd` — show the current directory\n- `ls` — list files\n- `cat filename` — display a file\n- `grep '>' filename` — find FASTA headers\n- `wc -l filename` — count lines")
+
+    st.markdown("---")
+    st.markdown("### 🏅 Your achievement shelf")
+    earned = st.session_state.get("game_badges", [])
+    if earned:
+        st.write(" · ".join(earned))
+    else:
+        st.info("Your shelf is empty for now. Complete a mission to earn your first badge!")
+    if st.button("Reset Game Zone progress", key="reset_game_progress"):
+        for key in ["game_xp", "game_badges", "game_awards", "treasure_stage", "detective_last_score", "escape_result", "escape_command_ok"]:
+            st.session_state.pop(key, None)
+        st.rerun()
+
+
 with st.sidebar:
     st.markdown("## 🧬 Virtual Bioinformatics Lab")
     st.caption("25BT2210 · 2026–27 · KLEF")
-    page = st.radio("LAB NAVIGATION",["🏠 Lab Home"]+[f"🧪 {e['number']:02d} · {e['title']}" for e in EXPERIMENTS]+["📘 Workbook & Help"],label_visibility="collapsed",key="nav_page")
+    page = st.radio("LAB NAVIGATION",["🏠 Lab Home","🕹️ Game Zone"]+[f"🧪 {e['number']:02d} · {e['title']}" for e in EXPERIMENTS]+["📘 Workbook & Help"],label_visibility="collapsed",key="nav_page")
     st.markdown("---")
     st.markdown("**Learning pathway**")
     st.caption("Understand → Practise → Code → Interpret → Record")
@@ -832,6 +1053,9 @@ if page == "🏠 Lab Home":
     st.markdown("### How to use the virtual lab")
     st.markdown("""<div class="panel"><b>1 · Prepare</b> Read the aim, outcomes, theory and pre-lab prompts.<br><br><b>2 · Perform</b> Follow the numbered procedure and use the supplied data or your own sequences.<br><br><b>3 · Code</b> Edit the starter program, run it and inspect the output. Try parameter changes and document what changes.<br><br><b>4 · Interpret</b> Complete the analysis, inference and conclusion sections. Use the viva questions to check understanding.<br><br><b>5 · Submit</b> Download a Markdown lab record containing your entries and code.</div>""",unsafe_allow_html=True)
     st.info("The workbook PDF is included in the repository under assets/ and is available from the Workbook & Help page.")
+elif page == "🕹️ Game Zone":
+    render_game_zone()
+
 elif page == "📘 Workbook & Help":
     st.markdown('<div class="hero"><div class="eyebrow">Course reference</div><h1>Workbook & Help Centre</h1><p>Original laboratory workbook, software guidance and practical notes.</p></div>',unsafe_allow_html=True)
     pdf=ROOT/"assets"/"25BT2210_Lab_Workbook_Final.pdf"
@@ -984,8 +1208,27 @@ elif page.startswith("🧪 "):
             st.info("The interactive parameter-comparison workspace is designed for Experiments 02–05, which focus on pairwise alignment algorithms, substitution matrices and gap penalties.")
             st.markdown("For this experiment, use the Results & Notebook tab to compare actual outputs and document the biological interpretation.")
     with tabs[5]:
-        st.markdown("### 🎯 Viva challenge — 10 multiple-choice questions")
-        st.write("Choose one answer for each question. Each question has six options. Submit to see your marks, correct answers and encouragement.")
+        st.markdown("### 🎯 Viva arena · 10 quick-fire questions")
+        st.markdown("""
+        <div class="quiz-hero">
+          <div class="quiz-mascot">
+            <svg viewBox="0 0 180 130" role="img" aria-label="Cute cartoon DNA mascot">
+              <path d="M42 12 C120 35 120 95 42 118 M42 12 C-2 40 -2 90 42 118" fill="none" stroke="#7c3aed" stroke-width="8" stroke-linecap="round"/>
+              <path d="M22 25 L62 25 M10 48 L74 48 M10 78 L74 78 M22 105 L62 105" stroke="#06b6d4" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="112" cy="55" r="32" fill="#fde68a" stroke="#f59e0b" stroke-width="3"/>
+              <circle cx="101" cy="50" r="3.5" fill="#1e293b"/><circle cx="123" cy="50" r="3.5" fill="#1e293b"/>
+              <path d="M104 65 Q112 73 121 65" fill="none" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+              <path d="M88 89 Q112 105 136 89" fill="none" stroke="#fb7185" stroke-width="7" stroke-linecap="round"/>
+              <path d="M142 17 l5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5z" fill="#fbbf24"/>
+            </svg>
+          </div>
+          <div>
+            <div class="eyebrow" style="color:#6d28d9">No pressure · Just practice</div>
+            <h3>Pick your answer. Own your learning. 🚀</h3>
+            <p>10 questions · 4 options each · 1 mark per question. Submit when you are ready. Wrong answers are just plot twists in your learning story!</p>
+          </div>
+        </div>
+        """,unsafe_allow_html=True)
         from lab_content import MCQ_ANSWERS
         questions=exp["viva"]+exp["prelab"]
         correct_answers=MCQ_ANSWERS[n]
@@ -996,44 +1239,70 @@ elif page.startswith("🧪 "):
             distractors=[v for j,v in enumerate(correct_answers) if j!=qi]
             rng=random.Random(2500+n*100+qi)
             rng.shuffle(distractors)
-            opts=[correct]+distractors[:5]
+            opts=[correct]+distractors[:3]
             rng.shuffle(opts)
             option_map[qi]=(opts,correct)
-            st.markdown(f'<div class="quiz-card"><b>Question {qi+1:02d} of 10</b><br>{question}</div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="quiz-card"><div class="quiz-number">QUESTION {qi+1:02d} / 10 <span>🧠</span></div><b>{question}</b></div>',unsafe_allow_html=True)
             st.radio("Choose one answer",opts,key=f"mcq_{n}_{qi}",index=None,label_visibility="collapsed")
         c1,c2=st.columns(2)
-        submit=c1.button("📝 Submit and calculate marks",key=f"submit_mcq_{n}",type="primary",use_container_width=True)
-        retry=c2.button("🔄 Try again",key=f"retry_mcq_{n}",use_container_width=True)
+        submit=c1.button("✨ Submit my answers",key=f"submit_mcq_{n}",type="primary",use_container_width=True)
+        retry=c2.button("🔁 Try again",key=f"retry_mcq_{n}",use_container_width=True)
         if retry:
             for qi in range(10):st.session_state.pop(f"mcq_{n}_{qi}",None)
             st.session_state.pop(result_key,None)
             st.rerun()
         if submit:
             missing=[i+1 for i in range(10) if st.session_state.get(f"mcq_{n}_{i}") is None]
-            if missing:st.warning("Please answer all questions before submitting. Unanswered: "+", ".join(map(str,missing)))
-            else:st.session_state[result_key]=sum(st.session_state[f"mcq_{n}_{i}"]==option_map[i][1] for i in range(10))
+            if missing:
+                st.warning("Almost there! Answer these before submitting: "+", ".join(map(str,missing)))
+            else:
+                st.session_state[result_key]=sum(st.session_state[f"mcq_{n}_{i}"]==option_map[i][1] for i in range(10))
         if result_key in st.session_state:
             score=st.session_state[result_key]
             a,b,c=st.columns(3)
-            a.metric("Marks secured",f"{score}/10")
+            a.metric("Your score",f"{score}/10")
             b.metric("Percentage",f"{score*10}%")
-            c.metric("Correct",score)
+            c.metric("Correct answers",score)
             st.progress(score/10)
-            if score==10:st.success("Perfect score! Your neurons are doing a double-helix victory dance. Even DNA polymerase is impressed! 🧬🏆")
-            elif score>=8:st.success("Excellent work! You are sequencing your way to success. Keep that momentum going!")
-            elif score>=5:st.info("Good progress! Review the explanations and have another go. Learning is iterative, just like some alignment algorithms.")
-            else:st.warning("Every expert starts somewhere. Even BLAST needs a database to find its match. Review the answers and try again!")
-            st.markdown("### Answer review")
+            if score==10:
+                st.balloons()
+                st.success("LEGENDARY! 🏆 Your brain just did a double-helix victory dance. Even DNA polymerase needs a moment to catch up!")
+            elif score>=8:
+                st.success("Main-character energy! 🌟 Your concepts are looking strong. Keep that scientific curiosity switched on.")
+            elif score>=5:
+                st.info("Nice progress! 💪 You are building the right connections. Review the answer notes and give it another shot.")
+            else:
+                st.warning("Plot twist, not a disaster! 😄 Every scientist starts by asking questions. Review the concepts, then try again.")
+            st.markdown("### 🔍 Answer reveal · Learn from every question")
             for qi,q in enumerate(questions):
                 chosen=st.session_state.get(f"mcq_{n}_{qi}")
                 correct=option_map[qi][1]
-                st.markdown(f"**{qi+1}. {'✓ Correct · +1 mark' if chosen==correct else '✗ Incorrect · 0 marks'}**")
-                st.write(q)
-                st.markdown(f"**Correct answer:** {correct}")
-                if chosen!=correct:st.caption(f"Your answer: {chosen}")
+                with st.expander(f"{'✅' if chosen==correct else '🧩'} Question {qi+1}: {'Correct · +1 mark' if chosen==correct else 'Not quite · 0 marks'}"):
+                    st.write(q)
+                    if chosen==correct:
+                        st.success("You got it! " + correct)
+                    else:
+                        st.info("Correct answer: " + correct)
+                        st.caption("Your answer: " + str(chosen))
+                    st.caption("Why this matters: " + correct + " This is the key idea to remember when you perform or interpret this experiment.")
+        joke_col, joke_btn_col=st.columns([4,1])
+        with joke_col:
+            st.markdown(f'<div class="joke-card">😄 <b>Science break:</b> {random.choice(JOKES)}</div>',unsafe_allow_html=True)
+        with joke_btn_col:
+            if st.button("Another joke 🎲",key=f"quiz_joke_{n}",use_container_width=True):
+                st.rerun()
         st.markdown("### Post-lab / extension questions")
         for i,q in enumerate(exp["postlab"],1):st.markdown(f"**{i}.** {q}")
         st.markdown("### Self-review checklist")
-        for item in ["I can explain the objective and underlying principle.","I completed the practical procedure and recorded parameters.","I modified and ran the code or completed the external tool activity.","I interpreted the results without overstating the evidence.","I can explain why each MCQ answer is correct."]:
-            st.checkbox(item,key=f"check_{n}_{item[:8]}")
+        self_review_items = [
+            "I can explain the objective and underlying principle.",
+            "I completed the practical procedure and recorded parameters.",
+            "I modified and ran the code or completed the external tool activity.",
+            "I interpreted the results without overstating the evidence.",
+            "I can explain why each MCQ answer is correct.",
+        ]
+        # Use the experiment number and checklist position for a guaranteed-unique,
+        # stable key. Text prefixes are not unique (several items begin with "I can").
+        for check_idx, item in enumerate(self_review_items):
+            st.checkbox(item, key=f"self_review_{n}_{check_idx}")
         st.caption("This is formative self-assessment. Use the workbook's evaluator section and viva-voce process for formal assessment.")
